@@ -1,13 +1,20 @@
 """仅适配已保存输出并终评；不生成候选，不复用批次末态标签。"""
 
+
+# ===========================================================
+#                           Imports
+# ===========================================================
+from __future__ import annotations
+
 import copy
 import hashlib
 import json
 import shutil
 
+from pymatgen.core import Structure
+
 from aligned_quality import award_targets
 from aligned_score_worker import run_score
-from pymatgen.core import Structure
 from structure_utils import (
     ROOT,
     fingerprint,
@@ -18,6 +25,9 @@ from structure_utils import (
 )
 
 
+# ===========================================================
+#                        Target Metrics
+# ===========================================================
 def target_metrics(entries, selected_rows, rules):
     """在实际前缀内按冻结顺序重新去重同末态目标；保持普通SUN标签独立。"""
     ids = {r["candidate_id"] for r in selected_rows}

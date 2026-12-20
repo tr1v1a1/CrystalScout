@@ -1,14 +1,24 @@
 """只观察原版V5的返回值：保存真正参与本次评分的末态，不增加弛豫。"""
 
+
+# ===========================================================
+#                           Imports
+# ===========================================================
+from __future__ import annotations
+
 import math
 import re
 import time
 from contextlib import redirect_stderr, redirect_stdout
 
 import numpy as np
+
 from structure_utils import fingerprint, save_structure, write_json
 
 
+# ===========================================================
+#                       Optimizer Trace
+# ===========================================================
 def optimizer_trace(path):
     """Read actual original FIRE steps and final cell-filter generalized force from stdout."""
     values = re.findall(
@@ -32,6 +42,9 @@ def native(value):
     return value
 
 
+# ===========================================================
+#                       Captured Oracle
+# ===========================================================
 class CapturedOracle:
     """Transparent observer: delegate each input once to the original serial scientific API."""
 

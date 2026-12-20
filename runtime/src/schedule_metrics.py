@@ -1,15 +1,25 @@
 """Same-final-state development yield, reference novelty and explicit attempt accounting."""
 
+
+# ===========================================================
+#                           Imports
+# ===========================================================
+from __future__ import annotations
+
 import csv
 import json
 from collections import defaultdict
 
-from arch_v2.assets import CSV as REFERENCE
 from pymatgen.analysis.structure_matcher import StructureMatcher
 from pymatgen.core import Structure
+
+from arch_v2.assets import CSV as REFERENCE
 from structure_utils import load_structure
 
 
+# ===========================================================
+#                       Reference Index
+# ===========================================================
 def reference_index():
     """Load all 5000 verified reference geometries into the official formula buckets."""
     refs, count = defaultdict(list), 0

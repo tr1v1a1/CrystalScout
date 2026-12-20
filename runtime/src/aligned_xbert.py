@@ -1,5 +1,11 @@
 """对所有实际保存末态使用冻结XBERT路径；逐条特征失败保持unknown。"""
 
+
+# ===========================================================
+#                           Imports
+# ===========================================================
+from __future__ import annotations
+
 import hashlib
 import math
 import shutil
@@ -12,7 +18,11 @@ from arch_v2.assets import XB
 from structure_utils import ROOT, read_json, structure_digest, write_json
 
 
+# ===========================================================
+#                      XBERT Model Assets
+# ===========================================================
 def xbert_assets():
+    """定位拓扑筛选所需的上游模型与特征文件。"""
     script = XB / "xbert_topology_screen.py"
     return [
         script,

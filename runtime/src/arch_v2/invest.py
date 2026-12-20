@@ -1,17 +1,32 @@
 """Additional delivery metric on the same ordered representatives as strict V5."""
 
+
+# ===========================================================
+#                           Imports
+# ===========================================================
+from __future__ import annotations
+
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
 from pymatgen.io.cif import CifWriter
+
 from structure_utils import load_structure
 
 from .assets import analyzer, digest, predict_cifs
 
+
+# ===========================================================
+#                 Configuration and Constants
+# ===========================================================
 POS = {"TSM", "TI_or_TCI"}
 
 
+# ===========================================================
+#                          Investment
+# ===========================================================
 def investment(entries, strict_ids):
+    """根据末态能量、力和双胞预测判定加严候选。"""
     strict = set(strict_ids)
     if not strict <= {r["candidate_id"] for r in entries}:
         raise ValueError("Missing strict representative")
@@ -69,6 +84,7 @@ def investment(entries, strict_ids):
 
 
 def warm_investment(entries, strict_ids):
+    """为搜索中的加严候选判断准备所需数据。"""
     strict = set(strict_ids)
     rows = []
     for e in entries:

@@ -1,15 +1,25 @@
 """逐候选质量、同末态新颖性与目标集合；unknown不当作trivial，不停止其他候选。"""
 
+
+# ===========================================================
+#                           Imports
+# ===========================================================
+from __future__ import annotations
+
 import math
 import time
 from contextlib import redirect_stderr, redirect_stdout
 
 import numpy as np
+
 from aligned_capture import native
 from schedule_metrics import reference_novelty
 from structure_utils import load_structure, write_json
 
 
+# ===========================================================
+#                        Quality Checks
+# ===========================================================
 def quality_checks(row, prediction):
     """Keep original generalized and extra Cartesian force gates separate at unchanged 0.1."""
     fmax = float(np.linalg.norm(prediction["f"], axis=1).max())

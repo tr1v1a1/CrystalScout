@@ -1,5 +1,11 @@
 """原版V5 API评分并捕获实际末态；联合代理另算，不改原版报告。"""
 
+
+# ===========================================================
+#                           Imports
+# ===========================================================
+from __future__ import annotations
+
 import csv
 import hashlib
 import json
@@ -8,17 +14,21 @@ import time
 from collections import defaultdict
 from contextlib import redirect_stderr, redirect_stdout
 
+from pymatgen.core import Structure
+
 from aligned_capture import CapturedOracle, native
 from aligned_quality import validate_final
 from aligned_xbert import classify_finals
 from arch_v2.assets import CSV as REFERENCE
 from arch_v2.assets import EVALUATOR
 from arch_v2.assets import PPD as PHASE_FILE
-from pymatgen.core import Structure
 from schedule_metrics import reference_index
 from structure_utils import read_json, structure_digest, write_json
 
 
+# ===========================================================
+#                      External Reference
+# ===========================================================
 def external_reference(path):
     """读取评审参考库并保留行序。结构字段无法解析时报告行号。"""
 

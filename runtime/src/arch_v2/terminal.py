@@ -1,5 +1,11 @@
 """Final whole-batch V5, all-entry MP comparison and two-cell topology on the identical saved finals."""
 
+
+# ===========================================================
+#                           Imports
+# ===========================================================
+from __future__ import annotations
+
 import json
 import math
 import shutil
@@ -9,22 +15,26 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
+from pymatgen.core import Structure
+from pymatgen.io.cif import CifWriter
+
 from arch_v2.assets import EVALUATOR, PPD, RUNTIME, auxiliary
 from arch_v2.phase_domain import restricted
 from compute_device import compute_device
-from pymatgen.core import Structure
-from pymatgen.io.cif import CifWriter
 from structure_utils import structure_digest
 
-from .assets import analyzer, digest, predict_cifs, read
-from .assets import save
+from .assets import analyzer, digest, predict_cifs, read, save
 from .assets import save as write
 from .invest import investment
 from .stage_a.diagnostics import condensed, odd
 from .stage_a.physical_gates import FRAMEWORK_CAP, AnonymousFrameworkTracker
 
 
+# ===========================================================
+#                          Dual Cells
+# ===========================================================
 def dual_cells(entries, folder):
+    """构造评估使用的两组晶胞。"""
     rows = []
     with TemporaryDirectory(dir=folder) as temp:
         root = Path(temp)
@@ -66,6 +76,7 @@ def dual_cells(entries, folder):
 
 
 def full_hull(entries, folder, pack):
+    """计算完整参考集下的凸包。"""
     from utils.e_hull_calculator import EHullCalculator
 
     local = restricted(pack)
@@ -108,6 +119,7 @@ def full_hull(entries, folder, pack):
 
 
 def assemble_delivery_input(run, healthy, target):
+    """拼装最终交付的结构输入。"""
     if len(healthy) != target:
         raise ValueError("A delivery must contain exactly the requested healthy count")
     cells = [read(Path(item["input_path"])) for item in healthy]
@@ -204,9 +216,14 @@ def trajectory(run, entries, mapping, rules, totals, inv):
     )
 
 
-def terminal(run, state, limits, reference, started, reason="healthy_target"):
-    import aligned_score_worker
+# ===========================================================
+#                     Terminal Evaluation
+# ===========================================================
+def terminal(run, state, limits, reference, started, reason="healthy_target", *, full_reference=False):
+    """执行终评并整理交付结果。"""
     import torch
+
+    import aligned_score_worker
     from scan_terminal import target_metrics
 
     from .campaign_state import HealthyGate, root_protection, stop_counts
@@ -272,12 +289,18 @@ def terminal(run, state, limits, reference, started, reason="healthy_target"):
     from utils import stability_calculator
 
     def phase(path):
+        """查询指定组成的相图数据。"""
         if Path(path).resolve() != PPD.resolve():
             raise ValueError("Unexpected original V5 phase path")
         return restricted(pack)
 
     if (folder / "comparison.json").is_file():
         result = read(folder / "comparison.json")
+    elif full_reference:
+        # Match the independent V5 evaluation path, including floating point order.
+        result = aligned_score_worker.run_score(
+            folder, target=True, reference=reference, device=compute_device()
+        )
     else:
         with patch.object(stability_calculator, "EHullCalculator", phase):
             result = aligned_score_worker.run_score(
@@ -360,8 +383,12 @@ def terminal(run, state, limits, reference, started, reason="healthy_target"):
     return out
 
 
-def verify_terminal(run, state, limits, reference, started, reason):
-    out = terminal(run, state, limits, reference, started, reason)
+# ===========================================================
+#                 Terminal Consistency Checks
+# ===========================================================
+def verify_terminal(run, state, limits, reference, started, reason, *, full_reference=False):
+    """核对终评输出的一致性。"""
+    out = terminal(run, state, limits, reference, started, reason, full_reference=full_reference)
     tracker = AnonymousFrameworkTracker()
     entries = (
         read(run / "terminal_batch/target_metrics.json")["entries"]

@@ -1,5 +1,11 @@
 """Domain restriction of a nonnegative mixture. Preserve stored corrected energies."""
 
+
+# ===========================================================
+#                           Imports
+# ===========================================================
+from __future__ import annotations
+
 import gzip
 import math
 import pickle
@@ -8,8 +14,13 @@ from functools import lru_cache
 from pymatgen.analysis.phase_diagram import PatchedPhaseDiagram, PDEntry
 
 
+# ===========================================================
+#                       Restricted Phase
+# ===========================================================
 class RestrictedPhase(PatchedPhaseDiagram):
+    """将相图查询限制在目标元素体系内。"""
     def __init__(self, pack):
+        """Initialize RestrictedPhase state and dependencies."""
         self.allowed = frozenset(pack["domain"])
         self.covered = pack["spaces"]
         table = pack["table"]
@@ -25,14 +36,20 @@ class RestrictedPhase(PatchedPhaseDiagram):
         self.build_patch = lru_cache(maxsize=16)(self._get_pd_patch_for_space)
 
     def get_pd_for_entry(self, entry):
+        """查询条目对应的相图。"""
         space = frozenset(entry.elements)
         if not any(set(x.symbol for x in space) <= parent for parent in self.covered):
             raise ValueError("Original patched hull uses SLSQP for this space")
         return self.build_patch(space)[1]
 
 
+# ===========================================================
+#                      Domain Calculator
+# ===========================================================
 class DomainCalculator:
+    """在限定的化学空间内评估分解能。"""
     def __init__(self, path):
+        """Initialize DomainCalculator state and dependencies."""
         from importlib.util import module_from_spec, spec_from_file_location
 
         from arch_v2.assets import EVALUATOR
@@ -48,6 +65,7 @@ class DomainCalculator:
         self.original.ppd_mp = self.ppd_mp
 
     def get_e_hull(self, rows):
+        """计算相对凸包的能量差。"""
         for r in rows:
             if (
                 not set(e.symbol for e in r["structure"].composition.elements)
@@ -68,4 +86,5 @@ class DomainCalculator:
 
 @lru_cache(maxsize=2)
 def restricted(pack):
+    """构建给定元素体系的受限相图。"""
     return DomainCalculator(pack)

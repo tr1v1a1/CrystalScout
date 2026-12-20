@@ -18,6 +18,7 @@ from arch_v2.assets import save as write
 from arch_v2.element_tiers import BAN
 from arch_v2.stage_a.common import moments
 from arch_v2.stage_a.intake import reference_scope
+from arch_v2.stage_a.oral_a import diagnostic_filling
 from physical_eval import load_model
 from scan_terminal import target_metrics
 from structure_utils import structure_digest
@@ -96,7 +97,9 @@ def electronic_subtiers(rows, *, no_gap_model=True):
 # ===========================================================
 #                     Terminal Evaluation
 # ===========================================================
-def terminal_rows(es, mapping, grades, dual, eligible, reference):
+def terminal_rows(
+    es, mapping, grades, dual, eligible, reference, *, mp_blind=False, no_gap_model=True
+):
     """汇总终评阶段的逐结构结果。"""
     ids = set(eligible["target_ids"])
     model = load_model("cpu")[0]
@@ -124,10 +127,12 @@ def terminal_rows(es, mapping, grades, dual, eligible, reference):
         cell = Structure.from_dict(raw)
         key = composition_key(cell)
         energy = float(e["original_energy_eV_per_atom"])
-        assert (
-            not set(cell.symbol_set) & BAN
-            and cell.composition.reduced_formula not in known
-        )
+        assert not set(cell.symbol_set) & BAN
+        if cell.composition.reduced_formula in known:
+            # A previously invisible reference-only composition remains in the denominator.
+            assert mp_blind and key not in mp.mp.get(tuple(s for s, _ in key), {})
+            assert not e["reference_novelty"]["composition_novel"]
+            assert e["official_hit"] is False and cid not in ids and not g["invest"]
         cells.append(cell)
         joint.add(key, energy)
         comps.append(key)
@@ -176,6 +181,12 @@ def terminal_rows(es, mapping, grades, dual, eligible, reference):
                 broad_balance=broad,
                 typical_anion=anion,
                 primitive_Z=z,
+                final_filling=diagnostic_filling(cell),
+                **(
+                    dict(reference_only=cell.composition.reduced_formula in known)
+                    if mp_blind
+                    else {}
+                ),
                 physical_tier=material_tier(label, z % 2),
                 energy_per_atom=energy,
                 mp_Ed=e["official_hull_eV_per_atom"],
@@ -210,6 +221,20 @@ def settle(run):
         and n == expected == result["target_exports"]
     ):
         raise ValueError("Frozen delivery target incomplete")
+    return audit_nonempty(
+        root, reference, result, mp_blind=contract.get("mp_blind", False),
+        no_gap_model=True,
+    )
+
+
+# ===========================================================
+#                  Terminal Population Audit
+# ===========================================================
+def audit_nonempty(root, reference, result, *, mp_blind=False, no_gap_model=True):
+    """Audit the entire terminal population after the caller verifies its contract."""
+    n = result["total_structures"]
+    if n <= 0 or not result["settled"]:
+        raise ValueError("Expected a settled nonempty terminal population")
     term = root / "terminal_batch"
     es = read(term / "target_metrics.json")["entries"]
     mapping = read(term / "mapping.json")
@@ -230,7 +255,8 @@ def settle(run):
         eligible[k] == result[k] for k in ("Y_S", "Y_T", "TSM", "TI_or_TCI", "unknown")
     )
     cells, rows, errors = terminal_rows(
-        es, mapping, grades, dual, eligible, reference
+        es, mapping, grades, dual, eligible, reference, mp_blind=mp_blind,
+        no_gap_model=no_gap_model,
     )
     strict = [r for r in rows if r["strict"]]
     invest = [r for r in rows if r["invest"]]
@@ -311,6 +337,7 @@ def settle(run):
             and frozen["release_eligible"]
             and unresolved == 0
         ),
+        final_filling=dict(Counter(r["final_filling"]["status"] for r in rows)),
         pressures=pressure_funnels(rows, cells),
         no_gap_model=True,
         electronic_subtiers_on_strict_joint_low_moment=electronic_subtiers(

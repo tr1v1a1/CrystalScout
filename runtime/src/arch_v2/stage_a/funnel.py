@@ -1,15 +1,28 @@
+"""统计不同物理门槛下的候选留存。"""
+
+
+# ===========================================================
+#                           Imports
+# ===========================================================
+from __future__ import annotations
+
 from itertools import combinations
 
 import numpy as np
+from scipy.optimize import linprog
+
 from arch_v2.assets import read
 from arch_v2.stage_a.common import DATA
-from scipy.optimize import linprog
 
 from .diagnostics import exchange_pairs, mixed_orbits
 from .physical_gates import DynamicJointHull, composition_key
 
 
+# ===========================================================
+#             Linear Programming and Hull Distance
+# ===========================================================
 def lp_distance(hull, key, energy):
+    """通过线性规划计算凸包距离。"""
     syms = tuple(s for s, _ in key)
     _, vectors, energies = hull.surface(syms)
     fractions = np.array([v for _, v in key], float)
@@ -28,6 +41,7 @@ def lp_distance(hull, key, energy):
 
 
 def count(rows):
+    """统计符合条件的条目。"""
     return dict(
         structures=len(rows),
         formulas=len({r["formula"] for r in rows}),
@@ -36,6 +50,7 @@ def count(rows):
 
 
 def pressure_funnels(rows, cells):
+    """分阶段汇总候选筛选的损耗。"""
     cal = read(DATA / "pressure_calibration.json")
     pairs = exchange_pairs()
     for row, c in zip(rows, cells, strict=True):
