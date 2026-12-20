@@ -1,5 +1,11 @@
 """结构工具：JSON 读写、编辑、几何检查和去重。"""
 
+
+# ===========================================================
+#                           Imports
+# ===========================================================
+from __future__ import annotations
+
 import hashlib
 import json
 from pathlib import Path
@@ -10,17 +16,27 @@ from pymatgen.analysis.structure_matcher import ElementComparator, StructureMatc
 from pymatgen.core import Structure
 from pymatgen.io.cif import CifParser, CifWriter
 
+
+# ===========================================================
+#                 Configuration and Constants
+# ===========================================================
 ROOT = Path(__file__).resolve().parents[1]
 
 
+# ===========================================================
+#                          Read JSON
+# ===========================================================
 def read_json(path):
+    """从文件解析 JSON 数据。"""
     def reject_constant(value):
+        """拒绝非有限的 JSON 数值。"""
         raise ValueError(f"Non-finite JSON number: {value}")
 
     return json.loads(Path(path).read_text(), parse_constant=reject_constant)
 
 
 def write_json(path, value):
+    """将数据序列化为 JSON 文件。"""
     text = json.dumps(value, ensure_ascii=False, indent=2, allow_nan=False) + "\n"
     with Path(path).open("x", encoding="utf-8") as stream:
         stream.write(text)  # 已有文件不覆盖。
@@ -38,6 +54,7 @@ def fingerprint(structure):
 
 
 def make_matcher(config):
+    """构建用于比较晶体结构的匹配器。"""
     return StructureMatcher(**config, comparator=ElementComparator())
 
 
@@ -88,6 +105,7 @@ def validate(structure, limits):
 
 
 def roundtrip(structure, path):
+    """检查结构序列化后的还原结果。"""
     write_json(path, structure.as_dict())
     restored = Structure.from_dict(read_json(path))
     if fingerprint(restored) != fingerprint(structure):
@@ -129,6 +147,9 @@ def validate_geometry(structure, base_limits, config):
     return check
 
 
+# ===========================================================
+#                        Save Structure
+# ===========================================================
 def save_structure(structure, directory, name):
     """Save JSON/CIF and their hashes; raise ValueError if a round trip changes geometry."""
     json_path, cif_path = directory / f"{name}.json", directory / f"{name}.cif"

@@ -1,5 +1,11 @@
 """先按组分索引，再按近似几何排序，最终仍由同一 StructureMatcher 判定。"""
 
+
+# ===========================================================
+#                           Imports
+# ===========================================================
+from __future__ import annotations
+
 from collections import defaultdict
 
 from structure_utils import make_matcher
@@ -7,6 +13,9 @@ from structure_utils import make_matcher
 from .assets import RULES, analyzer
 
 
+# ===========================================================
+#                Lazy Menu and Bucket Matching
+# ===========================================================
 class LazyMenuAndBucketMatcher:
     """按配方索引已登记几何，并以精确结构匹配复核。"""
 

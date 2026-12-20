@@ -1,11 +1,21 @@
 """合同指定的种子与编辑元素域。元素域约束不预测化合物磁序。"""
 
+
+# ===========================================================
+#                           Imports
+# ===========================================================
+from __future__ import annotations
+
 from dataclasses import dataclass
 from functools import lru_cache
 from types import MappingProxyType
 
 from .assets import OUT, PPD, RES, RUNTIME, XB, digest, read
 
+
+# ===========================================================
+#                 Configuration and Constants
+# ===========================================================
 TIER2 = "tier2_all_stable_76"
 
 
@@ -38,6 +48,9 @@ TRANSITION_2 = (
 )
 
 
+# ===========================================================
+#                         Element Tier
+# ===========================================================
 @dataclass(frozen=True)
 class ElementTier:
     """经官方两份资源核验的只读白名单和替位图。"""
@@ -62,9 +75,9 @@ def resource_coverage():
     return frozenset(read(embedding)), frozenset(e.symbol for e in phase.el_refs)
 
 
-@lru_cache(maxsize=3)
-def get_tier(name=DEFAULT_TIER):
-    """返回一个已核对合同、元素嵌入和单质相图覆盖的化学域。"""
+@lru_cache(maxsize=6)
+def _build_tier(name, p4_expanded):
+    """按开关状态构建并缓存经官方资源校验的 62 元素白名单与替位邻接图。"""
     if name != TIER2:
         raise ValueError(f"Unknown element tier: {name}")
     families = MAIN_FAMILIES + TRANSITION_2
@@ -91,8 +104,21 @@ def get_tier(name=DEFAULT_TIER):
     allowed = tuple(symbol for symbol in allowed if symbol not in BAN)
     if len(allowed) != 62:
         raise ValueError("Expected the registered 62-element substitution domain")
-    edits = {s: tuple(t for t in edits[s] if t in allowed) for s in allowed}
+    if p4_expanded:
+        from .stage_a.oral_a import expanded_family_substitutions
+
+        # 保持 62 元素域不变，在剔除禁用元素后的同族链内开通一跳与二跳重元素替位
+        edits = expanded_family_substitutions(allowed)
+    else:
+        edits = {s: tuple(t for t in edits[s] if t in allowed) for s in allowed}
     return ElementTier(name, allowed, MappingProxyType(edits))
+
+
+def get_tier(name=DEFAULT_TIER):
+    """返回一个已核对合同、元素嵌入和单质相图覆盖的化学域。"""
+    from .stage_a.oral_a import active_flags
+
+    return _build_tier(name, "p4" in active_flags())
 
 
 BAN = set("Ce Pr Nd Sm Eu Gd Tb Dy Ho Er Tm Yb Cr Mn".split())

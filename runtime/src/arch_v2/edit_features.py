@@ -1,5 +1,11 @@
 """Rank theoretical edits before lazy validation and the three visible menu quotas."""
 
+
+# ===========================================================
+#                           Imports
+# ===========================================================
+from __future__ import annotations
+
 from functools import lru_cache
 from math import isfinite
 
@@ -7,8 +13,12 @@ from ase.data import atomic_numbers, covalent_radii
 from pymatgen.core import Element
 
 
+# ===========================================================
+#             Element Properties and Edit Features
+# ===========================================================
 @lru_cache(None)
 def props(symbol):
+    """读取构造替位描述符所需的元素属性。"""
     e = Element(symbol)
     val = e.Z - 54 if e.is_lanthanoid else e.group if e.group <= 12 else e.group - 10
     return (
@@ -21,6 +31,7 @@ def props(symbol):
 
 
 def descriptor(a, n, z):
+    """计算编辑前后用于候选排序的特征。"""
     cost_radius = cost_x = bad_val = changed = dz = dv = 0
     for edit in a["edits"]:
         m = len(edit["sites"])

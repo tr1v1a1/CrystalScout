@@ -1,19 +1,34 @@
 """完整对称轨道替换；生成的每一个结构经过与基线一致的周期几何检查。"""
 
+
+# ===========================================================
+#                           Imports
+# ===========================================================
+from __future__ import annotations
+
 from itertools import combinations, product
 
 from pymatgen.core import Element, Species, Structure
+
 from structure_utils import validate_geometry
 
-from .assets import RULES, analyzer
+from .assets import RULES
 from .element_tiers import DEFAULT_TIER, get_tier
+from .physics.edit_geometry import editing_copy, resolve
 
+
+# ===========================================================
+#                 Configuration and Constants
+# ===========================================================
 LIMITS = {**RULES["limits"], "max_atoms": 32}
 
 
 GEOMETRY = {"covalent_radius_factor": 0.65}
 
 
+# ===========================================================
+#             Periodic Coordinates and Site Edits
+# ===========================================================
 def wrapped(cell):
     """将周期坐标映射至基本胞，保留物种、氧化态和附属属性。"""
     return Structure(
@@ -27,10 +42,10 @@ def wrapped(cell):
 
 def orbits(cell):
     """以输入胞的原始位点编号列出等价轨道。"""
-    return [
-        tuple(int(i) for i in group)
-        for group in analyzer(cell).get_symmetrized_structure().equivalent_indices
-    ]
+    groups, _, symmetry = resolve(cell)
+    if symmetry is None:
+        raise ValueError("Unresolved parent symmetry")
+    return groups
 
 
 def legal(cell, element_tier=DEFAULT_TIER):
@@ -39,7 +54,9 @@ def legal(cell, element_tier=DEFAULT_TIER):
     return validate_geometry(cell, limits, GEOMETRY)["valid"]
 
 
-def apply(parent, action, groups=None, element_tier=DEFAULT_TIER):
+def apply(
+    parent, action, groups=None, element_tier=DEFAULT_TIER, *, allow_aliovalent=False
+):
     """验证轨道、元素与对称性，再在独立副本实施替换。
 
     Args:
@@ -60,7 +77,7 @@ def apply(parent, action, groups=None, element_tier=DEFAULT_TIER):
     if count != len(edits):
         raise ValueError("Incorrect edit count")
     valid_groups = set(orbits(parent) if groups is None else groups)
-    child = parent.copy()
+    child = editing_copy(parent)
     used = set()
     charged = action.get("charge_mode") == "explicit"
     if charged and kind != "co_substitution":
@@ -80,6 +97,10 @@ def apply(parent, action, groups=None, element_tier=DEFAULT_TIER):
             ):
                 raise ValueError("Unverified formal valence")
             delta += sum(valence - parent[i].specie.oxi_state for i in sites)
+        elif allow_aliovalent:
+            # 仅对经唯一形式价与电荷平衡预检的异价双轨道队列放行跨族目标，仍严守 62 元素白名单
+            if kind != "co_substitution" or new not in tier.allowed_elements:
+                raise ValueError("Forbidden aliovalent substitution")
         elif new not in tier.substitutions.get(old, ()):
             raise ValueError("Forbidden substitution")
         if any(parent[i].specie.symbol != old for i in sites):
@@ -92,19 +113,24 @@ def apply(parent, action, groups=None, element_tier=DEFAULT_TIER):
                 target = Species(new, valence if charged else specie.oxi_state)
             else:
                 target = new
-            child.replace(i, target, properties=parent[i].properties)
+            child.replace(i, target, properties=child[i].properties)
     if abs(delta) > 1e-8:
         raise ValueError("Unbalanced formal charge")
     child = wrapped(child)
-    if (
-        not legal(child, element_tier)
-        or analyzer(parent).get_space_group_number()
-        != analyzer(child).get_space_group_number()
-    ):
+    if not legal(child, element_tier):
+        raise ValueError("Invalid edit geometry")
+    _, tol, original = resolve(parent)
+    if original is None:
+        raise ValueError("Unresolved parent symmetry")
+    _, _, edited = resolve(child, tolerances=(tol,))
+    if edited is None or original.number != edited.number:
         raise ValueError("Geometry or original space group changed")
     return child
 
 
+# ===========================================================
+#                  Wyckoff Orbit Substitution
+# ===========================================================
 class WyckoffOrbitSubstitutionOperator:
     """用白名单中的同族元素替换一整组等价原子。"""
 
@@ -120,6 +146,9 @@ class WyckoffOrbitSubstitutionOperator:
                 }
 
 
+# ===========================================================
+#                    Coupled Substitutions
+# ===========================================================
 class CoSubstitutionOperator:
     """两条不同轨道协同同族替换，保持显式形式电荷；缺失价态时只作同族假设。"""
 
