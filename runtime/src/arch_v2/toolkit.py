@@ -13,8 +13,9 @@ from arch_v2.assets import auxiliary, read
 from arch_v2.element_tiers import BAN
 from arch_v2.stage_a.common import moments
 
-from . import broad_menu, menus
+from . import broad_menu, menus, operators
 from .invest import investment as grade_investment
+from .stage_a import oral_a
 from .stage_a.batch_control import FastMenuController
 from .stage_a.diagnostics import condensed, odd
 from .stage_a.framework_plan import Reservations
@@ -49,7 +50,25 @@ def edit(parent, action):
     """Apply a validated single-site, whole-orbit or paired-orbit substitution."""
     if element_domain(parent) or any(e["to"] not in ALLOWED for e in action["edits"]):
         raise ValueError("Substitution leaves the element domain")
-    return broad_menu.apply(parent, action, element_tier=tiers.TIER2)
+    try:
+        return broad_menu.apply(parent, action, element_tier=tiers.TIER2)
+    except ValueError as exc:
+        if (
+            "p4" in oral_a.active_flags()
+            and action.get("operation") == "co_substitution"
+            and str(exc) == "Forbidden substitution"
+        ):
+            groups = operators.orbits(parent)
+            valid_alio = oral_a.aliovalent_co_actions(parent, groups, set(ALLOWED))
+            if action in valid_alio:
+                return broad_menu.apply(
+                    parent,
+                    action,
+                    groups,
+                    element_tier=tiers.TIER2,
+                    allow_aliovalent=True,
+                )
+        raise
 
 
 def menu(parent, node, formulas, seen, stats, work, continuation=False):

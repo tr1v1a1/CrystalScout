@@ -1,25 +1,36 @@
 """Final/input graph validity, parity, lineage and anonymous-framework diagnostics."""
 
+
+# ===========================================================
+#                           Imports
+# ===========================================================
+from __future__ import annotations
+
 from collections import Counter, defaultdict
 from itertools import combinations
 
 import numpy as np
 import spglib
+from pymatgen.analysis.structure_matcher import StructureMatcher
+from scipy.sparse import coo_matrix
+from scipy.sparse.csgraph import connected_components
+
 from arch_v2 import element_tiers as tiers
 from arch_v2.assets import analyzer, read
 from arch_v2.assets import save as write
 from arch_v2.element_tiers import BAN
 from arch_v2.profile import describe
 from arch_v2.stage_a.common import DATA
-from pymatgen.analysis.structure_matcher import StructureMatcher
-from scipy.sparse import coo_matrix
-from scipy.sparse.csgraph import connected_components
 from structure_utils import fingerprint
 
 from .physical_gates import AnonymousFrameworkTracker
 
 
+# ===========================================================
+#              Lineage and Framework Diagnostics
+# ===========================================================
 def condensed(cell):
+    """压缩诊断记录。"""
     if not 5.0 <= cell.volume / len(cell) <= 50.0:
         return False
     a, b, _, dist = cell.get_neighbor_list(6.0, numerical_tol=0.0)
@@ -30,18 +41,21 @@ def condensed(cell):
 
 
 def odd(cell):
+    """判断电子填充的奇偶性。"""
     return bool(
         sum(s.specie.Z for s in analyzer(cell).get_primitive_standard_structure()) % 2
     )
 
 
 def lineage(cell):
+    """追溯候选的亲缘关系。"""
     row = {}
     describe(cell, row)
     return {k: row[k] for k in ("chemsys", "prototype")}
 
 
 def register_lineages(run, stages):
+    """登记已知结构的亲缘关系。"""
     reference = read(DATA / "settlement_holdout_lineages.json")
     summary = {}
     for stage, rows in stages.items():
@@ -63,7 +77,51 @@ def register_lineages(run, stages):
     }
 
 
+def _component_edges(work):
+    """Return a spanning forest for a disjoint subset of the original pair tests."""
+    rows, start, stride = work
+    matcher = AnonymousFrameworkTracker().matcher
+    parent = {i: i for i, _ in rows}
+
+    def find(x):
+        """查找当前分组的代表项。"""
+        while parent[x] != x:
+            parent[x] = parent[parent[x]]
+            x = parent[x]
+        return x
+
+    for k in range(start, len(rows) - 1, stride):
+        i, a = rows[k]
+        for j, b in rows[k + 1 :]:
+            x, y = find(i), find(j)
+            if x != y and (matcher.fit(a, b) or matcher.fit(b, a)):
+                parent[x] = y
+    return [(i, find(i)) for i in parent if i != find(i)]
+
+
+def _parallel_edges(buckets):
+    """检查图中的平行边。"""
+    import multiprocessing
+    from concurrent.futures import ProcessPoolExecutor
+
+    work = []
+    for rows in buckets.values():
+        # Split large buckets across workers without changing a single pair predicate.
+        stride = min(12, 1 + len(rows) ** 2 // 1500)
+        work.extend((rows, i, stride) for i in range(stride) if i < len(rows) - 1)
+    work.sort(key=lambda x: -len(x[0]) ** 2 / x[2])
+    if work:
+        with ProcessPoolExecutor(
+            max_workers=5, mp_context=multiprocessing.get_context("spawn")
+        ) as pool:
+            for edges in pool.map(_component_edges, work):
+                yield from edges
+
+
 def frameworks(cells):
+    """汇总结构骨架的分布。"""
+    from . import fast
+
     nominal = AnonymousFrameworkTracker()
     wide = AnonymousFrameworkTracker()
     wide.matcher = StructureMatcher(
@@ -84,16 +142,25 @@ def frameworks(cells):
     parent = list(range(len(cells)))
 
     def find(i):
+        """查找当前分组的代表项。"""
         while parent[i] != i:
             parent[i] = parent[parent[i]]
             i = parent[i]
         return i
 
-    for rows in buckets.values():
-        for (i, a), (j, b) in combinations(rows, 2):
+    if "speed" in fast.flags() and len(cells) >= 250:
+        # Connected components of a union equal those of the union of its forests.
+        # Both order-dependent first-fit trackers above remain serial.
+        for i, j in _parallel_edges(buckets):
             x, y = find(i), find(j)
-            if x != y and (nominal.matcher.fit(a, b) or nominal.matcher.fit(b, a)):
+            if x != y:
                 parent[x] = y
+    else:
+        for rows in buckets.values():
+            for (i, a), (j, b) in combinations(rows, 2):
+                x, y = find(i), find(j)
+                if x != y and (nominal.matcher.fit(a, b) or nominal.matcher.fit(b, a)):
+                    parent[x] = y
     cc = Counter(find(i) for i in range(len(cells)))
     return {
         k: dict(clusters=len(v), maximum=max(v.values(), default=0))
@@ -105,7 +172,11 @@ def frameworks(cells):
     }
 
 
+# ===========================================================
+#                        Exchange Pairs
+# ===========================================================
 def exchange_pairs():
+    """收集元素交换对。"""
     tier = tiers.get_tier(tiers.TIER2)
     return sorted(
         {
@@ -118,6 +189,7 @@ def exchange_pairs():
 
 
 def mixed_orbits(cell, pairs):
+    """识别含多种元素的轨道。"""
     from pymatgen.core import Element
 
     nums = np.array(cell.atomic_numbers)

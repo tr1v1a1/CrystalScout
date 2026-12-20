@@ -19,6 +19,7 @@ from arch_v2.stage_a.common import moments
 from structure_utils import structure_digest
 
 from .gap_head import features
+from .oral_a import active_flags, ti_filling_consistent
 
 
 # ===========================================================
@@ -28,12 +29,15 @@ def screen(science, requests, folder, *, no_gap_model=True):
     """对候选结构执行物理预筛。"""
     from arch_v2 import assets
 
+    flags = active_flags()
     allowed = set(tiers.get_tier(tiers.TIER2).allowed_elements)
     pending = []
     scores = {}
+    cells = {}
     for i, item in enumerate(requests):
         cell = Structure.from_dict(item["structure"])
         key = item["hash"]
+        cells[key] = cell
         assert (
             structure_digest(item["structure"]) == key
             and set(cell.symbol_set) <= allowed
@@ -68,7 +72,18 @@ def screen(science, requests, folder, *, no_gap_model=True):
         if ed > 0.20:
             continue
         try:
-            sym = analyzer(cell)
+            if item.get("edit_geometry"):
+                from pymatgen.symmetry.analyzer import SpacegroupAnalyzer
+
+                from ..physics.edit_geometry import editing_copy, resolve
+
+                cell = editing_copy(cell)
+                _, tol, dataset = resolve(cell)
+                if dataset is None:
+                    raise ValueError("Unresolved geometry")
+                sym = SpacegroupAnalyzer(cell, symprec=tol, angle_tolerance=5)
+            else:
+                sym = analyzer(cell)
             vec = features(cell, sym.get_symmetry_dataset())
             path = folder / f"menu_{i}.cif"
             CifWriter(
@@ -89,12 +104,30 @@ def screen(science, requests, folder, *, no_gap_model=True):
                 anion=bool(vec[25]),
                 odd_primitive=bool(vec[-7]),
             )
-            if row.get("xbert_class") == "TI_or_TCI" and row["odd_primitive"]:
-                row["status"] = "reject_odd_electron_ti"
+            if row.get("xbert_class") == "TI_or_TCI":
+                # P4 启用时用 Watanabe 230 空间群必要填充条件拦截非简单空间群伪绝缘体
+                if "p4" in flags:
+                    try:
+                        bad_filling = not ti_filling_consistent(cells[key])
+                    except ValueError:
+                        bad_filling = row["odd_primitive"]
+                else:
+                    bad_filling = row["odd_primitive"]
+                # 填充不相容时淘汰该绝缘体候选，避免把奇电子填充计入绝缘体。
+                if bad_filling:
+                    row["status"] = "reject_odd_electron_ti"
     from .diagnostics import lineage
 
     for item in requests:
-        scores[item["hash"]]["lineage"] = lineage(
-            Structure.from_dict(item["structure"])
-        )
+        try:
+            scores[item["hash"]]["lineage"] = lineage(
+                Structure.from_dict(item["structure"])
+            )
+        except (RuntimeError, ValueError):
+            if not item.get("edit_geometry"):
+                raise
+            scores[item["hash"]].update(
+                status="failed_symmetry",
+                lineage=dict(chemsys="unknown", prototype="unknown"),
+            )
     return scores

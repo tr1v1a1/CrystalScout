@@ -18,7 +18,9 @@ from arch_v2.assets import auxiliary
 
 from . import campaign_state as state_io
 from .assets import digest, read, save
-from .ballots import OUTPUT, RESERVE
+from .ballots import OUTPUT, RESERVE, scheduling_calls
+from .ballots import records as records
+from .ballots import request_metrics as request_metrics
 from .lazy_matcher import LazyMenuAndBucketMatcher
 from .worker_pool import PersistentPhysicsPool
 
@@ -79,7 +81,8 @@ def stop_reason(s, limits, started):
         ("formal", limits.formal_limit),
         ("calls", limits.calls),
     ):
-        if s[key] >= limit:
+        used = scheduling_calls(s) if key == "calls" else s[key]
+        if used >= limit:
             return key + "_limit"
     if time.time() - started >= limits.generation_seconds:
         return "generation_time_limit"

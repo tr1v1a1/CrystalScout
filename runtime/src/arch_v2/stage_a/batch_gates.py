@@ -1,21 +1,36 @@
 """Committed siblings and framework quotas, with speculative reservations isolated to one synchronous batch."""
 
+
+# ===========================================================
+#                           Imports
+# ===========================================================
+from __future__ import annotations
+
 from collections import Counter
 from pathlib import Path
+
+from pymatgen.core import Structure
 
 from arch_v2.assets import read
 from arch_v2.assets import save as write
 from arch_v2.campaign_state import HealthyGate
-from pymatgen.core import Structure
 
+from . import fast
 from .framework_plan import IndexedTracker, Reservations, geometry_key
 from .physical_gates import FRAMEWORK_CAP, DynamicJointHull, composition_key
 
 
+# ===========================================================
+#                         Batch Gates
+# ===========================================================
 class BatchGates:
+    """汇总批次内生效的去重和物理约束。"""
     def __init__(self):
+        """Initialize BatchGates state and dependencies."""
         primitives = {}
         self.parents = {}
+        self.formulas = set()
+        self.admitted = None
         self.observations = {}
         self.current_parents = {}
         self.observed_keys = {}
@@ -26,6 +41,7 @@ class BatchGates:
         self.n = 0
 
     def begin(self, run, state):
+        """初始化当前批次的门控状态。"""
         entries = state.setdefault("waterfree_entries", [])
         assert len(entries) == len(state["healthy"])
         if self.n != len(entries):
@@ -40,12 +56,14 @@ class BatchGates:
         self.hull_seconds = []
 
     def materialize(self, run, state):
+        """从当前状态生成可供检查的运行记录。"""
         write(
             run / "dynamic_hull_entries.json",
             dict(batch=state["batch"], entries=state["waterfree_entries"]),
         )
 
     def parent(self, node):
+        """获取父结构的门控信息。"""
         ident = node["id"]
         if ident not in self.parents:
             cell = Structure.from_dict(read(Path(node["path"])))
@@ -54,6 +72,7 @@ class BatchGates:
         return self.parents[ident]
 
     def claim(self, cell, ticket=None):
+        """为候选占用可用名额。"""
         if ticket is not None:
             if ticket.remaining <= 0 or geometry_key(cell) != ticket.parent_key:
                 raise ValueError(
@@ -68,12 +87,15 @@ class BatchGates:
         return True
 
     def record(self, r):
+        """更新原始结构和输入结构的跟踪器。"""
         for tracker, field in (
             (self.raw, "raw"),
             (self.input, "input"),
             (self.final, "final"),
         ):
             cell = Structure.from_dict(read(r[field]))
+            if field == "final":
+                self.formulas.add(cell.composition.reduced_formula)
             ident = tracker.add(cell)
             if tracker.counts[ident] > FRAMEWORK_CAP:
                 raise ValueError("Framework admission exceeded quota")
@@ -81,10 +103,12 @@ class BatchGates:
         self.n += 1
 
     def append(self, state, r):
+        """记录当前结果并同步门控状态。"""
         self.record(r)
         state["waterfree_entries"].append(r)
 
     def observe(self, parent, loc, rejected):
+        """把已完成的结果纳入后续决策所用的统计量。"""
         group = self.observations.setdefault(
             parent, {"n": 0, "cap_rejections": 0, "pairs": []}
         )
@@ -94,11 +118,13 @@ class BatchGates:
         group["pairs"].append(pair)
 
     def retire_relaxed(self, parent):
+        """登记已弛豫的候选。"""
         group = self.observations.get(parent)
         if not group or group["n"] < 2 or group["cap_rejections"] < 2:
             return False
 
         def saturated(tracker, path):
+            """检查容量是否已耗尽。"""
             if path not in self.observed_keys:
                 cell = Structure.from_dict(read(path))
                 key = geometry_key(cell)
@@ -112,10 +138,24 @@ class BatchGates:
         )
 
     def gate_class(self, state):
+        """确定候选对应的门控类别。"""
         gates = self
 
         class Gate(HealthyGate):
+            """保存单个候选的门控判定。"""
+            def __init__(self, previous):
+                """Initialize Gate state and dependencies."""
+                # In a single live run, super().decide already registers admitted pairs.
+                if "speed" not in fast.flags():
+                    super().__init__(previous)
+                    return
+                if gates.admitted is None:
+                    gates.admitted = HealthyGate(previous)
+                self.matcher = gates.admitted.matcher
+                self.seen = gates.admitted.seen
+
             def decide(self, outcome, item, remaining):
+                """按当前准入条件给出候选的判定结果。"""
                 entry = outcome.get("entry") or {}
                 loc = None
                 if entry.get("official_valid"):
