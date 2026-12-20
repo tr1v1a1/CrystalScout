@@ -1,5 +1,11 @@
 """Standard-library audit of the portable package, its terminal structures and physical funnel."""
 
+
+# ===========================================================
+#                           Imports
+# ===========================================================
+from __future__ import annotations
+
 import csv
 import gzip
 import json
@@ -7,10 +13,14 @@ import os
 import re
 from collections import Counter
 
-from portable import file_sha256, canonical_structure_sha256, read_json
+from portable import canonical_structure_sha256, file_sha256, read_json
 
 
+# ===========================================================
+#                          Inventory
+# ===========================================================
 def inventory(root):
+    """核对交付目录的文件清单。"""
     files = {}
     for directory, children, names in os.walk(root):
         folder = root / os.path.relpath(directory, root)
@@ -18,22 +28,27 @@ def inventory(root):
             name
             for name in children
             if name != "__pycache__"
-            and (folder != root or name not in {".git", ".venv", "runs"})
+            and (folder != root or name not in {".git", ".venv", "runs", ".search-cache"})
         ]
         for name in names:
             path = folder / name
             rel = path.relative_to(root).as_posix()
-            if name not in {".DS_Store", ".git", ".api.env"}:
+            if name not in {".DS_Store", ".git", ".api.env", ".device.env"}:
                 files[rel] = path
     return files
 
 
 def require(condition, message):
+    """检查交付物必须满足的条件。"""
     if not condition:
         raise ValueError(message)
 
 
+# ===========================================================
+#                    Delivery Verification
+# ===========================================================
 def verify_stage_a(root, brand_pattern):
+    """执行离线交付校验。"""
     files = inventory(root)
     leak = re.compile(r"(?:s[k]-|[\U0001F000-\U0001FAFF\u2600-\u27BF\uFE0F])")
     for rel, path in files.items():

@@ -1,31 +1,47 @@
 """Configure, inspect, clear, or test local external LLM API settings (.api.env)."""
+
+
+# ===========================================================
+#                           Imports
+# ===========================================================
 from __future__ import annotations
 
 import argparse
 import getpass
 import json
 import os
-from pathlib import Path
 import re
 import stat
 import sys
 import tempfile
 import time
+from pathlib import Path
 from urllib.error import HTTPError, URLError
 from urllib.parse import urlparse
 from urllib.request import HTTPRedirectHandler, ProxyHandler, Request, build_opener
 
+
 # ===========================================================
-#                      Constants & Paths
+#                 Configuration and Constants
 # ===========================================================
 ROOT = Path(__file__).resolve().parents[1]
 ENV_FILE = ROOT / ".api.env"
-KEYS = ("API_BASE_URL", "MODEL", "API_KEY")
+REQUIRED_KEYS = ("API_BASE_URL", "MODEL", "API_KEY")
+KEYS = (*REQUIRED_KEYS, "REASONING_EFFORT")
+EFFORTS = ("default", "none", "minimal", "low", "medium", "high", "xhigh")
 
 
 # ===========================================================
-#                   Config File I/O & Validation
+#                       Normalize Effort
 # ===========================================================
+def normalize_effort(raw: str | None) -> str:
+    """Keep this setup helper usable without the scientific runtime installed."""
+    value = "default" if raw is None else raw.strip().lower() or "default"
+    if value not in EFFORTS:
+        raise ValueError("REASONING_EFFORT must be one of " + ", ".join(EFFORTS))
+    return value
+
+
 def read_env_file(path: Path = ENV_FILE) -> dict[str, str]:
     """Read allowlisted KEY=VALUE entries from a local .api.env file.
 
@@ -119,12 +135,12 @@ def write_env_file(values: dict[str, str], path: Path = ENV_FILE) -> None:
         values: Mapping containing API_BASE_URL, MODEL, and API_KEY.
         path: Target file path.
     """
+    required = {name: validate_single_line(name, values[name]) for name in REQUIRED_KEYS}
     lines = [
         "# Local external LLM API configuration (gitignored, mode 0600).",
-        "# Loaded automatically by generate.sh --run / --resume unless overridden by env vars.",
-        f"API_BASE_URL={values['API_BASE_URL']}",
-        f"MODEL={values['MODEL']}",
-        f"API_KEY={values['API_KEY']}",
+        "# Non-empty environment variables override these settings for live runs.",
+        *(f"{key}={value}" for key, value in required.items()),
+        f"REASONING_EFFORT={normalize_effort(values.get('REASONING_EFFORT'))}",
         "",
     ]
     payload = "\n".join(lines).encode("utf-8")
@@ -146,16 +162,19 @@ def write_env_file(values: dict[str, str], path: Path = ENV_FILE) -> None:
         raise
 
 
-def effective_config(path: Path = ENV_FILE) -> tuple[dict[str, str], dict[str, str]]:
+# ===========================================================
+#                       Effective Config
+# ===========================================================
+def effective_config(path: Path | None = None) -> tuple[dict[str, str], dict[str, str]]:
     """Resolve effective API settings with environment variables taking precedence over .api.env.
 
     Args:
         path: Local .api.env file path.
 
     Returns:
-        Tuple of (effective_values, value_sources) where each source is 'env', 'file', or 'unset'.
+        Tuple of (values, sources). Sources are env, file, default or unset.
     """
-    saved = read_env_file(path)
+    saved = read_env_file(ENV_FILE if path is None else path)
     effective: dict[str, str] = {}
     sources: dict[str, str] = {}
     for key in KEYS:
@@ -169,16 +188,37 @@ def effective_config(path: Path = ENV_FILE) -> tuple[dict[str, str], dict[str, s
         else:
             effective[key] = ""
             sources[key] = "unset"
+    if not effective["REASONING_EFFORT"]:
+        sources["REASONING_EFFORT"] = "default"
+    effective["REASONING_EFFORT"] = normalize_effort(effective["REASONING_EFFORT"])
     return effective, sources
 
 
+def live_config(*, require_https: bool = False) -> dict[str, str]:
+    """Resolve only the settings needed by a paid API client."""
+    cfg, _ = effective_config()
+    values = {name: validate_single_line(name, cfg[name]) for name in REQUIRED_KEYS}
+    values["API_BASE_URL"], _ = normalize_base_url(values["API_BASE_URL"])
+    if require_https and not values["API_BASE_URL"].startswith("https://"):
+        raise ValueError("Goal compilation requires an HTTPS endpoint")
+    values["REASONING_EFFORT"] = normalize_effort(cfg.get("REASONING_EFFORT"))
+    return values
+
+
+def clear_api_env() -> None:
+    """Remove inherited API settings before running non-model tasks."""
+    for key in KEYS:
+        os.environ.pop(key, None)
+
+
 # ===========================================================
-#                  Live Connectivity Probe
+#                     No Redirect Handler
 # ===========================================================
 class _NoRedirectHandler(HTTPRedirectHandler):
     """Reject HTTP 3xx redirects to match ballots.py (allow_redirects=False)."""
 
     def redirect_request(self, req, fp, code, msg, headers, newurl):
+        """对重定向请求执行访问限制。"""
         raise HTTPError(req.full_url, code, f"Unexpected redirect to {newurl}", headers, fp)
 
 
@@ -195,7 +235,9 @@ def _proxy_handler() -> ProxyHandler:
     return ProxyHandler()
 
 
-def test_connection(base_url: str, model: str, api_key: str, timeout: int = 60) -> None:
+def test_connection(
+    base_url: str, model: str, api_key: str, timeout: int = 60, effort: str = "default"
+) -> None:
     """Run a minimal strict json_schema /responses probe matching ballots.py.
 
     Args:
@@ -203,6 +245,7 @@ def test_connection(base_url: str, model: str, api_key: str, timeout: int = 60) 
         model: Target model identifier.
         api_key: Bearer token (never logged).
         timeout: HTTP timeout in seconds.
+        effort: An explicit reasoning effort or default for the server setting.
 
     Raises:
         RuntimeError: If the endpoint fails authentication, protocol checks, or returns invalid output.
@@ -235,8 +278,10 @@ def test_connection(base_url: str, model: str, api_key: str, timeout: int = 60) 
         },
         "store": False,
         "max_output_tokens": 1024,
-        "reasoning": {"effort": "medium"},
     }
+    effort = normalize_effort(effort)
+    if effort != "default":
+        body["reasoning"] = {"effort": effort}
     req = Request(
         endpoint,
         data=json.dumps(body, ensure_ascii=False, separators=(",", ":")).encode("utf-8"),
@@ -253,8 +298,8 @@ def test_connection(base_url: str, model: str, api_key: str, timeout: int = 60) 
             status = resp.status
             raw_reply = resp.read().decode("utf-8", errors="replace")
     except HTTPError as exc:
-        detail = exc.read().decode("utf-8", errors="replace")[:300].strip()
-        raise RuntimeError(f"HTTP {exc.code} from {endpoint}: {detail or exc.reason}") from exc
+        # An upstream error page can echo request headers.
+        raise RuntimeError(f"HTTP {exc.code} from {endpoint}") from exc
     except URLError as exc:
         raise RuntimeError(f"Connection failed to {endpoint}: {exc.reason}") from exc
 
@@ -294,12 +339,12 @@ def test_connection(base_url: str, model: str, api_key: str, timeout: int = 60) 
     total_tokens = usage.get("total_tokens", "unknown")
     print(
         f"API TEST OK: HTTP 200 | model={returned} | total_tokens={total_tokens} | "
-        f"reasoning=medium | elapsed={elapsed:.2f}s"
+        f"reasoning={effort} | elapsed={elapsed:.2f}s"
     )
 
 
 # ===========================================================
-#                  Interactive & CLI Actions
+#                         Show Config
 # ===========================================================
 def show_config(path: Path = ENV_FILE) -> None:
     """Print masked current API settings and their resolution sources."""
@@ -309,10 +354,12 @@ def show_config(path: Path = ENV_FILE) -> None:
         print(f"Saved config file: {path} (mode {mode})")
     else:
         print(f"Saved config file: {path} (not created)")
-    print(f"  API_BASE_URL : {effective['API_BASE_URL'] or '(not set)'} [{sources['API_BASE_URL']}]")
-    print(f"  MODEL        : {effective['MODEL'] or '(not set)'} [{sources['MODEL']}]")
-    print(f"  API_KEY      : {mask_secret(effective['API_KEY'])} [{sources['API_KEY']}]")
-    print("  REASONING    : medium (fixed by registered protocol)")
+    for name in KEYS:
+        source = ".api.env" if sources[name] == "file" else sources[name]
+        value = effective[name]
+        if name == "API_KEY" and value:
+            value = "****"
+        print(f"  {name:<16} : {value or '(not set)'} [{source}]")
 
 
 def prompt_setup(args: argparse.Namespace, path: Path = ENV_FILE) -> dict[str, str]:
@@ -323,20 +370,25 @@ def prompt_setup(args: argparse.Namespace, path: Path = ENV_FILE) -> dict[str, s
         path: Existing .api.env path for default reuse.
 
     Returns:
-        Validated dictionary with API_BASE_URL, MODEL, and API_KEY.
+        Validated settings including the optional reasoning effort.
     """
     existing = read_env_file(path)
 
+    raw_effort = getattr(args, "effort", None)
     if args.from_env:
         raw_base = os.environ.get("API_BASE_URL", "")
         raw_model = os.environ.get("MODEL", "")
         raw_key = os.environ.get("API_KEY", "")
+        if raw_effort is None:
+            raw_effort = os.environ.get("REASONING_EFFORT", "default")
     else:
         raw_base = args.base_url or ""
         raw_model = args.model or ""
         raw_key = args.api_key or ""
 
     interactive = sys.stdin.isatty() and not args.from_env
+    if raw_effort is not None and all(existing.get(k) for k in REQUIRED_KEYS):
+        interactive = False
 
     if not raw_base:
         if not interactive:
@@ -371,7 +423,14 @@ def prompt_setup(args: argparse.Namespace, path: Path = ENV_FILE) -> dict[str, s
             raw_key = entered or default_key
     api_key = validate_single_line("API_KEY", raw_key)
 
-    return {"API_BASE_URL": base_url, "MODEL": model, "API_KEY": api_key}
+    if raw_effort is None:
+        saved = existing.get("REASONING_EFFORT") or "default"
+        raw_effort = saved
+        if interactive:
+            hint = "default / low / medium / high / xhigh / none / minimal"
+            raw_effort = input(f"REASONING_EFFORT ({hint}) [{saved}]: ").strip() or saved
+    return dict(API_BASE_URL=base_url, MODEL=model, API_KEY=api_key,
+                REASONING_EFFORT=normalize_effort(raw_effort))
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -379,21 +438,27 @@ def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="bash generate.sh --API setup",
         description="Configure local external LLM API settings (.api.env) for live runs.",
+        allow_abbrev=False,
     )
     parser.add_argument("--base-url", help="API base URL (without trailing /responses).")
     parser.add_argument("--model", help="Model identifier for live generation.")
     parser.add_argument("--api-key", "--key", dest="api_key", help="Bearer API key.")
     parser.add_argument(
+        "--effort", type=normalize_effort, choices=EFFORTS,
+        help="Set REASONING_EFFORT. The default omits reasoning from requests.",
+    )
+    actions = parser.add_mutually_exclusive_group()
+    actions.add_argument(
         "--from-env",
         action="store_true",
-        help="Save API_BASE_URL, MODEL, and API_KEY from the current environment.",
+        help="Save API_BASE_URL, MODEL, API_KEY and optional REASONING_EFFORT from the environment.",
     )
-    parser.add_argument("--show", action="store_true", help="Show masked current API configuration.")
-    parser.add_argument("--clear", action="store_true", help="Delete the saved local .api.env file.")
+    actions.add_argument("--show", action="store_true", help="Show masked effective values and sources.")
+    actions.add_argument("--clear", action="store_true", help="Delete the saved local .api.env file.")
     parser.add_argument(
         "--test",
         action="store_true",
-        help="Send a minimal /responses probe to verify endpoint, key, model, and schema support.",
+        help="Send one real, potentially billable /responses request with the effective settings.",
     )
     parser.add_argument(
         "--no-test",
@@ -409,78 +474,53 @@ def build_parser() -> argparse.ArgumentParser:
     return parser
 
 
+# ===========================================================
+#                   Command Line Entry Point
+# ===========================================================
 def main(argv: list[str] | None = None) -> int:
     """Entry point for bash generate.sh --API setup / --setup-api."""
-    args = build_parser().parse_args(argv)
-
-    if args.clear:
-        if ENV_FILE.is_file():
-            ENV_FILE.unlink()
-            print(f"Removed saved API configuration: {ENV_FILE}")
-        else:
-            print(f"No saved API configuration found at {ENV_FILE}")
-        return 0
-
-    if args.show:
-        show_config(ENV_FILE)
-        return 0
-
-    has_write_input = any((args.from_env, args.base_url, args.model, args.api_key))
-    # 仅传 --test 且未提供写入参数时，直接测试当前生效配置而不修改 .api.env
-    if args.test and not has_write_input:
-        effective, _ = effective_config(ENV_FILE)
-        missing = [k for k in KEYS if not effective[k]]
-        if missing:
-            print(
-                f"Missing API settings ({', '.join(missing)}). Run: bash generate.sh --API setup",
-                file=sys.stderr,
-            )
-            return 2
-        try:
-            test_connection(
-                effective["API_BASE_URL"],
-                effective["MODEL"],
-                effective["API_KEY"],
-                timeout=args.timeout,
-            )
-        except (RuntimeError, ValueError) as exc:
-            print(f"API TEST FAILED: {exc}", file=sys.stderr)
-            return 1
-        return 0
-
+    parser = build_parser()
+    args = parser.parse_args(argv)
+    direct = any(x is not None for x in (args.base_url, args.model, args.api_key, args.effort))
+    if (args.show or args.clear) and (direct or args.test):
+        parser.error("Use --show or --clear alone")
+    if args.test and args.no_test:
+        parser.error("Choose --test or --no-test")
+    if args.timeout <= 0:
+        parser.error("--timeout must be positive")
     try:
-        values = prompt_setup(args, ENV_FILE)
-    except (ValueError, EOFError, KeyboardInterrupt) as exc:
+        if args.clear:
+            ENV_FILE.unlink(missing_ok=True)
+            print("Cleared saved API settings.")
+            return 0
+        if args.show:
+            show_config(ENV_FILE)
+            return 0
+
+        run_test = args.test
+        if direct or args.from_env or not run_test:
+            values = prompt_setup(args, ENV_FILE)
+            write_env_file(values, ENV_FILE)
+            print(f"Saved local API configuration to {ENV_FILE} (mode 0600, gitignored).")
+            show_config(ENV_FILE)
+            if not (run_test or args.no_test or direct or args.from_env) and sys.stdin.isatty():
+                answer = input("Send a potentially billable /responses test now? [y/N]: ")
+                run_test = answer.strip().lower() in ("y", "yes")
+        if not run_test:
+            return 0
+        values = live_config()
+    except (OSError, ValueError, EOFError, KeyboardInterrupt) as exc:
         print(f"API setup aborted: {exc}", file=sys.stderr)
         return 2
 
-    write_env_file(values, ENV_FILE)
-    print(f"Saved local API configuration to {ENV_FILE} (mode 0600, gitignored):")
-    print(f"  API_BASE_URL : {values['API_BASE_URL']}")
-    print(f"  MODEL        : {values['MODEL']}")
-    print(f"  API_KEY      : {mask_secret(values['API_KEY'])}")
-    print("  REASONING    : medium (fixed by registered protocol)")
-    print("Run `bash generate.sh --run --run-dir <DIR>` to start live generation.")
-
-    run_test = args.test
-    if not run_test and not args.no_test and sys.stdin.isatty() and not has_write_input:
-        try:
-            answer = input("Run a minimal /responses connectivity test now? [y/N]: ").strip().lower()
-            run_test = answer in ("y", "yes")
-        except (EOFError, KeyboardInterrupt):
-            run_test = False
-
-    if run_test:
-        try:
-            test_connection(
-                values["API_BASE_URL"],
-                values["MODEL"],
-                values["API_KEY"],
-                timeout=args.timeout,
-            )
-        except (RuntimeError, ValueError) as exc:
-            print(f"API TEST FAILED: {exc}", file=sys.stderr)
-            return 1
+    try:
+        test_connection(
+            values["API_BASE_URL"], values["MODEL"], values["API_KEY"],
+            timeout=args.timeout, effort=values["REASONING_EFFORT"],
+        )
+    except (RuntimeError, OSError, ValueError) as exc:
+        print(f"API TEST FAILED: {exc}", file=sys.stderr)
+        return 1
     return 0
 
 

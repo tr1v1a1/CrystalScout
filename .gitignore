@@ -1,6 +1,9 @@
 /.venv/
 /.api.env
+/.device.env
+/.search-cache/
 /runs/
+/.macroreact/
 __pycache__/
 *.pyc
 .DS_Store
