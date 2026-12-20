@@ -1,5 +1,11 @@
 """Callable tools for Stage A crystal selection. Energies use eV/atom and moments use μB."""
 
+
+# ===========================================================
+#                           Imports
+# ===========================================================
+from __future__ import annotations
+
 from inspect import signature
 
 from arch_v2 import element_tiers as tiers
@@ -8,12 +14,10 @@ from arch_v2.element_tiers import BAN
 from arch_v2.stage_a.common import moments
 
 from . import broad_menu, menus
-from .campaign_state import dev_examples, packed_bank
 from .invest import investment as grade_investment
 from .stage_a.batch_control import FastMenuController
 from .stage_a.diagnostics import condensed, odd
 from .stage_a.framework_plan import Reservations
-from .stage_a.gap_head import batch_score
 from .stage_a.menu_pages import expanded_menu
 from .stage_a.physical_gates import (
     AnonymousFrameworkTracker,
@@ -21,6 +25,10 @@ from .stage_a.physical_gates import (
     reject_sibling,
 )
 
+
+# ===========================================================
+#                 Configuration and Constants
+# ===========================================================
 TIER_CONTRACT = read(auxiliary("tier_update_task.json"))["element_tier_architecture"][
     "tiers"
 ]
@@ -29,6 +37,9 @@ TIER_CONTRACT = read(auxiliary("tier_update_task.json"))["element_tier_architect
 ALLOWED = frozenset(TIER_CONTRACT[tiers.TIER2]["elements"]) - BAN
 
 
+# ===========================================================
+#                        Element Domain
+# ===========================================================
 def element_domain(cell):
     """Return the elements outside the registered 62-element domain."""
     return sorted(set(cell.symbol_set) - ALLOWED)
@@ -49,10 +60,33 @@ def menu(parent, node, formulas, seen, stats, work, continuation=False):
     return enumerate_actions(parent, node, formulas, seen, stats)
 
 
-def precedents(parent, menu):
-    """Retrieve up to four operation-matched examples from the registered 152-record bank."""
-    records = read(packed_bank())["records"]
-    return dev_examples(records, None, parent, menu)
+def precedents(parent, menu, *, history=None, limit=4):
+    """Use supplied current-run records in blind mode, including an empty history."""
+    if history is not None:
+        # Filter by operation first. Rank by system, then element overlap, newest first.
+        system, elements = parent["crystal_system"], set(parent["elements"])
+
+        def distance(row):
+            """计算候选与目标元素集合之间的差异。"""
+            shared = elements.intersection(row["elements"])
+            similarity = len(shared) / max(1, len(elements.union(row["elements"])))
+            return (
+                system != "any" and row["system"] != system,
+                -similarity,
+                -row["wave"],
+            )
+
+        rows = sorted(
+            (r for r in history if menu == "any" or r["operation"] == menu),
+            key=distance,
+        )
+        selected = []
+        for hit in (True, False):
+            group = [r for r in rows if r["proxy_hit"] is hit]
+            if group:
+                selected.append(group[0])
+        return (selected + [r for r in rows if r not in selected])[:limit]
+    return []
 
 
 def investment(entries, strict_ids, work):
@@ -88,6 +122,9 @@ def route(
     return "menu"
 
 
+# ===========================================================
+#                        Tool Registry
+# ===========================================================
 class ToolRegistry:
     """Dispatch named scientific tools. Describe returns the callable signature and output meaning."""
 
@@ -100,10 +137,6 @@ class ToolRegistry:
         ),
         "condensed": (condensed, "Periodic graph connectivity and atomic volume pass"),
         "parity": (odd, "Odd primitive electron count"),
-        "gap": (
-            batch_score,
-            "Per-cell gap probability, narrow/broad valence balance and anion flags",
-        ),
         "joint_hull": (
             DynamicJointHull,
             "MP phase index; add committed siblings, query distance",
@@ -128,15 +161,17 @@ class ToolRegistry:
         ),
         "precedents": (
             precedents,
-            "Operation-matched prompt examples from the fixed development bank",
+            "Operation-matched examples from supplied run history",
         ),
     }
 
     def describe(self):
+        """列出各工具的调用参数和输出说明。"""
         return {
             name: dict(inputs=str(signature(fn)), output=description)
             for name, (fn, description) in self.tools.items()
         }
 
     def call(self, name, **inputs):
+        """调用指定的结构处理工具。"""
         return self.tools[name][0](**inputs)

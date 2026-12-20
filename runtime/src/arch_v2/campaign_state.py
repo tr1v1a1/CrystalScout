@@ -1,3 +1,11 @@
+"""管理搜索状态、批次提交与断点恢复。"""
+
+
+# ===========================================================
+#                           Imports
+# ===========================================================
+from __future__ import annotations
+
 import hashlib
 import json
 import os
@@ -6,19 +14,25 @@ from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
 
+from pymatgen.core import Structure
+
 from arch_v2.assets import RUNTIME, auxiliary, csv_rows
 from arch_v2.assets import digest as sha
-from pymatgen.core import Structure
 from structure_utils import make_matcher, structure_digest
 
 from .assets import digest, read, save
 
 
+# ===========================================================
+#                  Run Records and Timestamps
+# ===========================================================
 def now():
+    """读取当前时间，供调度与计时使用。"""
     return datetime.now(timezone.utc).isoformat()
 
 
 def append(path, item):
+    """追加一条记录，不改动既有顺序。"""
     with path.open("a", encoding="utf8") as f:
         f.write(json.dumps(item, allow_nan=False) + "\n")
         f.flush()
@@ -26,6 +40,7 @@ def append(path, item):
 
 
 def atomic_lines(path, rows):
+    """先写临时文件，再整体替换逐行记录。"""
     tmp = path.with_suffix(".tmp")
     with tmp.open("w", encoding="utf8") as f:
         for r in rows:
@@ -36,15 +51,20 @@ def atomic_lines(path, rows):
 
 
 def stamp(value):
+    """为记录生成可比较的标识。"""
     return hashlib.sha256(
         json.dumps(value, sort_keys=True, allow_nan=False).encode()
     ).hexdigest()
 
 
+# ===========================================================
+#                         Healthy Gate
+# ===========================================================
 class HealthyGate:
     """Check input and final geometries against both versions of every accepted structure."""
 
     def __init__(self, previous=()):
+        """Initialize HealthyGate state and dependencies."""
         self.seen = defaultdict(list)
         self.matcher = make_matcher(
             read(RUNTIME / "configs/structure_rules.json")["matcher"]
@@ -53,11 +73,13 @@ class HealthyGate:
             self.register(row)
 
     def register(self, item):
+        """按约化配方登记输入和末态，供后续匹配。"""
         for path in (item["input_path"], item["final_path"]):
             cell = Structure.from_dict(read(Path(path)))
             self.seen[cell.composition.reduced_formula].append((item["id"], cell))
 
     def decide(self, outcome, item, remaining):
+        """按当前准入条件给出候选的判定结果。"""
         if outcome.get("official_timeout"):
             return "official_timeout"
         if (
@@ -76,6 +98,9 @@ class HealthyGate:
         return "accepted"
 
 
+# ===========================================================
+#                        Relaxed Policy
+# ===========================================================
 @dataclass(frozen=True)
 class RelaxedPolicy:
     """Only released labels influence per-root limits. All counts refer to the current arm."""
@@ -86,6 +111,7 @@ class RelaxedPolicy:
     high_rate: float
 
     def root_limit(self, released):
+        """根据母体的搜索记录确定继续扩展的上限。"""
         recent = released[-self.window :]
         if len(recent) < self.window or None in recent:
             return self.base_exports
@@ -99,6 +125,9 @@ class RelaxedPolicy:
         )
 
 
+# ===========================================================
+#                      Late Bloomer Guard
+# ===========================================================
 @dataclass(frozen=True)
 class LateBloomerGuard:
     """每颗符合先验条件的未命中根保留有限的第二次探针。"""
@@ -128,6 +157,7 @@ def investment_priority(n, invest, ti):
 
 
 def intake_slot(outer, slot, n_seen, size):
+    """判断当前派工位置是否允许引入新母体。"""
     return n_seen < size and (outer == 1 or slot % 2 == 0)
 
 
@@ -173,6 +203,7 @@ def root_protection(state):
 
 
 def stop_counts(roots):
+    """按停止原因统计母体数量。"""
     return {
         key: sum(row[key] for row in roots.values())
         for key in ("yield_stopped", "collapse_disabled", "quota_full")
@@ -180,10 +211,12 @@ def stop_counts(roots):
 
 
 def selected_parent(state, seeds, controller, slot):
+    """按前沿策略和剩余名额选择下一母体。"""
     states = [{"root_id": s["id"]} for s in seeds]
     batch = state["batch"] + 1
 
     def intake():
+        """选择允许进入当前搜索阶段的母体。"""
         while state["intake"] < len(states):
             s = states[state["intake"]]
             state["intake"] += 1
@@ -217,41 +250,11 @@ def selected_parent(state, seeds, controller, slot):
     return (choice, why["selection_rule"]) if choice else intake()
 
 
-def retrieve(index, prototype, z, operation):
-    best = {}
-    for r in index.get(operation, [])[:152]:
-        score = (r["prototype"] != prototype, abs(r["mean_Z"] - z), r["sample"])
-        key = r["hit"]
-        if key not in best or score < best[key][0]:
-            best[key] = (score, r)
-    out = [
-        f"{r['sample']} {r['edit']} strict={int(r['hit'])}" for _, r in best.values()
-    ]
-    import json
-
-    return out if len(json.dumps(out).encode()) <= 160 else []
-
-
-def dev_examples(bank, node, parent, menu):
-    from .profile import describe
-
-    # The bank is hash-bound before generation; query only released, immutable development examples.
-    index = defaultdict(list)
-    for r in bank:
-        index[r["operation"]].append(
-            {k: r[k] for k in ("prototype", "mean_Z", "sample", "hit", "edit")}
-        )
-    profile = {}
-    describe(parent, profile)
-    z = sum(site.specie.Z for site in parent) / len(parent)
-    return [
-        e
-        for op in dict.fromkeys(m[0]["action"]["operation"] for m in menu)
-        for e in retrieve(index, profile["prototype"], z, op)
-    ][:4]
-
-
+# ===========================================================
+#                        Initial State
+# ===========================================================
 def initial_state(run, seeds):
+    """用首批种子建立调度节点和运行账本。"""
     nodes = []
     seed_dir = run / "roots"
     seed_dir.mkdir(exist_ok=True)
@@ -293,6 +296,7 @@ def initial_state(run, seeds):
 
 
 def settle(state, rows, target, folder, gate, investment):
+    """将已完成候选的终态及判定结果写回运行状态。"""
     from aligned_quality import target_eligibility
 
     measured = []
@@ -362,6 +366,7 @@ def settle(state, rows, target, folder, gate, investment):
 
 
 def materialize(run, state):
+    """从当前状态生成可供检查的运行记录。"""
     rows = []
     for path in state["records"]:
         rows.extend(read(Path(path)))
@@ -404,7 +409,11 @@ def materialize(run, state):
     save(run / "healthy_exports.json", state["healthy"])
 
 
+# ===========================================================
+#                            Commit
+# ===========================================================
 def commit(run, state):
+    """保存已完成批次并更新断点位置。"""
     # Immutable batch.state plus an atomic pointer is the only restart authority.
     path = run / f"batch_{state['batch']:04d}" / "state.json"
     path.parent.mkdir(exist_ok=True)
@@ -417,6 +426,7 @@ def commit(run, state):
 
 
 def restore(run):
+    """核验断点所属目录、内容和批次后恢复运行。"""
     pointer = read(run / "checkpoint.json")
     path = Path(pointer["path"])
     if path.parent.parent != run or digest(path) != pointer["sha256"]:
@@ -428,11 +438,8 @@ def restore(run):
     return state
 
 
-def packed_bank():
-    return RUNTIME / "data/development_icl.json"
-
-
 def choose_slot(s, seeds, ctl, slot):
+    """为当前席位选择新母体或已有前沿节点。"""
     pending = s.setdefault("pending_intake", [])
     if pending and (s["batch"] == 0 or slot % 2 == 0):
         for root in pending[:]:
@@ -443,7 +450,11 @@ def choose_slot(s, seeds, ctl, slot):
     return selected_parent(s, seeds, ctl, slot)
 
 
+# ===========================================================
+#                      Intake Validation
+# ===========================================================
 def checked_intake(prepared, source, reference=None):
+    """在使用预制种子前核对来源、结构及健康检查记录。"""
     doc = read(prepared / "seeds.json")
     if doc["contract"]["seed_sha256"] != sha(source) or (
         reference is not None and doc["contract"]["reference_sha256"] != sha(reference)

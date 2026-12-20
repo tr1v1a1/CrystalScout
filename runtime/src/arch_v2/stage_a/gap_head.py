@@ -1,21 +1,30 @@
-"""Dev-only band-gap classifier. Feature extraction is shared by training, screening and settlement."""
+"""Deterministic composition, valence, filling and geometry descriptors."""
 
-import pickle
+
+# ===========================================================
+#                           Imports
+# ===========================================================
+from __future__ import annotations
+
 from functools import lru_cache
 
 import numpy as np
 import spglib
-from arch_v2.stage_a.common import DATA
 from pymatgen.core import Element
 
+
+# ===========================================================
+#                 Configuration and Constants
+# ===========================================================
 ANIONS = set("O S Se Te N P As F Cl Br I".split())
 
 
-MODEL = DATA / "gap_model_v2.pkl"
-
-
+# ===========================================================
+#          Element Properties and Structure Features
+# ===========================================================
 @lru_cache(None)
 def element(symbol):
+    """查询元素特征。"""
     e = Element(symbol)
     states = e.full_electronic_structure
     n = e.row
@@ -51,6 +60,7 @@ def balanced(stoich, wide=False):
 
 @lru_cache(maxsize=32768)
 def chemistry(stoich):
+    """计算组成相关的特征。"""
     symbols = [s for s, _ in stoich]
     weights = np.array([n for _, n in stoich], float)
     weights /= weights.sum()
@@ -59,10 +69,12 @@ def chemistry(stoich):
     r = np.asarray(r)
 
     def weighted(v):
+        """计算加权统计量。"""
         ok = np.isfinite(v)
         return float(np.average(v[ok], weights=weights[ok])) if ok.any() else np.nan
 
     def delta(v):
+        """计算编辑前后的特征差值。"""
         v = v[np.isfinite(v)]
         return float(np.ptp(v)) if len(v) else np.nan
 
@@ -98,6 +110,7 @@ def chemistry(stoich):
 
 
 def geometry(cell, dataset=None):
+    """计算用于结构描述的几何特征。"""
     numbers = np.fromiter((s.specie.Z for s in cell), dtype=int)
     if dataset is None:
         dataset = spglib.get_symmetry_dataset(
@@ -121,43 +134,9 @@ def geometry(cell, dataset=None):
 
 
 def features(cell, dataset=None):
+    """计算候选结构的特征。"""
     amounts = cell.composition.get_el_amt_dict()
     assert all(float(v).is_integer() for v in amounts.values())
     divisor = int(np.gcd.reduce([int(v) for v in amounts.values()]))
     stoich = tuple(sorted((s, int(v) // divisor) for s, v in amounts.items()))
     return [*chemistry(stoich), *geometry(cell, dataset)]
-
-
-@lru_cache(1)
-def head():
-    with MODEL.open("rb") as stream:
-        return pickle.load(stream)
-
-
-def probabilities(matrix):
-    obj = head()
-    scores = []
-    for x in matrix:
-        value = obj["baseline"]
-        for tree in obj["trees"]:
-            node = tree[0]
-            while not node["is_leaf"]:
-                v = x[node["feature_idx"]]
-                left = (
-                    (v <= node["num_threshold"])
-                    if v == v
-                    else node["missing_go_to_left"]
-                )
-                node = tree[node["left"] if left else node["right"]]
-            value += node["value"]
-        scores.append(1 / (1 + np.exp(-value)))
-    return np.array(scores)
-
-
-def batch_score(cells):
-    matrix = np.array([features(c) for c in cells])
-    prob = probabilities(matrix)
-    return [
-        (float(p), bool(x[-9]), bool(x[-8]), bool(x[25]))
-        for x, p in zip(matrix, prob, strict=True)
-    ]

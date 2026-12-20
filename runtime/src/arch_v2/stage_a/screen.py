@@ -1,20 +1,31 @@
 """One EFSM forward and separate conventional-cell classification of survivors."""
 
+
+# ===========================================================
+#                           Imports
+# ===========================================================
+from __future__ import annotations
+
 from pathlib import Path
 
 import numpy as np
+from pymatgen.core import Structure
+from pymatgen.io.cif import CifWriter
+
 from arch_v2 import element_tiers as tiers
 from arch_v2 import physics_worker as physics
 from arch_v2.assets import analyzer
 from arch_v2.stage_a.common import moments
-from pymatgen.core import Structure
-from pymatgen.io.cif import CifWriter
 from structure_utils import structure_digest
 
-from .gap_head import features, probabilities
+from .gap_head import features
 
 
-def screen(science, requests, folder):
+# ===========================================================
+#             Static Energy and Topology Screening
+# ===========================================================
+def screen(science, requests, folder, *, no_gap_model=True):
+    """对候选结构执行物理预筛。"""
     from arch_v2 import assets
 
     allowed = set(tiers.get_tier(tiers.TIER2).allowed_elements)
@@ -67,14 +78,12 @@ def screen(science, requests, folder):
         except (RuntimeError, ValueError):
             scores[key]["status"] = "failed_symmetry"
     if pending:
-        probs = probabilities([v[-1] for v in pending])
         preds = assets.predict_cifs([v[1] for v in pending], True)
-        for (key, path, ed, vec), g, pred in zip(pending, probs, preds, strict=True):
+        for (key, path, ed, vec), pred in zip(pending, preds, strict=True):
             assert path == Path(pred["path"])
             row = scores[key]
             row.update(
                 physics.classify_screen(ed, pred),
-                gapped_prob=float(g),
                 valence_balanced=bool(vec[-9]),
                 broad_balance=bool(vec[-8]),
                 anion=bool(vec[25]),

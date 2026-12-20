@@ -1,23 +1,38 @@
+"""测试候选生成和预筛工具。"""
+
+
+# ===========================================================
+#                           Imports
+# ===========================================================
+from __future__ import annotations
+
 import unittest
 from collections import Counter
 from tempfile import TemporaryDirectory
 
-from arch_v2 import toolkit
-from arch_v2.lazy_matcher import LazyMenuAndBucketMatcher
 from pymatgen.core import Lattice, Structure
 
+from arch_v2 import toolkit
+from arch_v2.lazy_matcher import LazyMenuAndBucketMatcher
 
+
+# ===========================================================
+#                     Stage A Tool Checks
+# ===========================================================
 class StageATools(unittest.TestCase):
+    """Exercise stage atools behavior in isolation."""
     def setUp(self):
+        """为当前用例准备独立的测试环境。"""
         self.registry = toolkit.ToolRegistry()
         self.cell = Structure(
             Lattice.cubic(4), ["Na", "Cl"], [[0, 0, 0], [0.5, 0.5, 0.5]]
         )
 
     def test_routing(self):
+        """Check routing."""
         call = self.registry.call
         self.assertEqual(len(toolkit.ALLOWED), 62)
-        self.assertEqual(len(self.registry.describe()), 14)
+        self.assertEqual(len(self.registry.describe()), 13)
         self.assertEqual(call("route", cell=self.cell, max_moment=0.10), "magnetic")
         self.assertEqual(
             call("route", cell=self.cell, mp_ed=0.01, joint_ed=0.06),
@@ -33,9 +48,12 @@ class StageATools(unittest.TestCase):
         self.assertEqual(
             call("route", cell=self.cell, tracker=tracker), "framework_cap"
         )
-        self.assertEqual(len(call("gap", cells=[self.cell])[0]), 4)
+        self.assertNotIn("gap", self.registry.describe())
+        with self.assertRaises(KeyError):
+            call("gap", cells=[self.cell])
 
     def test_registered_menu_edit(self):
+        """Check registered menu edit."""
         with TemporaryDirectory() as work:
             from arch_v2.assets import read
             from arch_v2.stage_a.common import DATA
@@ -54,7 +72,7 @@ class StageATools(unittest.TestCase):
             proposals = self.registry.call("menu", **kwargs)
             self.assertTrue(0 < len(proposals) <= 36)
             examples = self.registry.call("precedents", parent=parent, menu=proposals)
-            self.assertTrue(0 < len(examples) <= 4)
+            self.assertEqual(examples, [])
             operations = set()
             for entry, child in self.registry.call("menu", continuation=True, **kwargs):
                 action = entry["action"]

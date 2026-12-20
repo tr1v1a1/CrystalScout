@@ -1,0 +1,5 @@
+src = ["runtime/src", "scripts"]
+extend-exclude = ["runs"]
+
+[lint.isort]
+lines-after-imports = 2

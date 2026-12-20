@@ -1,11 +1,20 @@
+"""调度结构生成、候选选择和物理评估。"""
+
+
+# ===========================================================
+#                           Imports
+# ===========================================================
+from __future__ import annotations
+
 import fcntl
 import signal
 import time
 from dataclasses import asdict, dataclass, replace
 from pathlib import Path
 
-from arch_v2.assets import auxiliary
 from pymatgen.core import Structure
+
+from arch_v2.assets import auxiliary
 
 from . import campaign_state as state_io
 from .assets import digest, read, save
@@ -14,8 +23,12 @@ from .lazy_matcher import LazyMenuAndBucketMatcher
 from .worker_pool import PersistentPhysicsPool
 
 
+# ===========================================================
+#                            Limits
+# ===========================================================
 @dataclass(frozen=True)
 class Limits:
+    """控制一次生成任务的导出数、时间与请求上限。"""
     target_exports: int = 1000
     formal_limit: int = 1350
     raw_limit: int = 3200
@@ -31,16 +44,17 @@ SMOKE = Limits(2, 10, 20, 6, 96000, 1800, 3600, 0, 1)
 
 
 def manifest_inputs(source, reference):
+    """汇总运行合同所需的输入标识。"""
     return dict(
         seed_csv=digest(source),
         reference=digest(reference),
-        bank=digest(state_io.packed_bank()),
         phase76=digest(auxiliary("phase76.pkl.gz")),
         policy=digest(auxiliary("policy.json")),
     )
 
 
 def indexes(state):
+    """构造按编号查找运行记录的索引。"""
     seen = LazyMenuAndBucketMatcher()
     for n in state["nodes"]:
         seen.add(n["id"], Structure.from_dict(read(Path(n["path"]))))
@@ -55,6 +69,7 @@ def indexes(state):
 
 
 def stop_reason(s, limits, started):
+    """根据当前产量和剩余预算判断是否结束生成。"""
     if len(s["healthy"]) >= limits.target_exports:
         return "healthy_target"
     if s["token_upper"] + RESERVE > limits.tokens:
@@ -71,6 +86,9 @@ def stop_reason(s, limits, started):
     return None
 
 
+# ===========================================================
+#                      Delivery Execution
+# ===========================================================
 def run_delivery(
     run,
     source,
@@ -85,6 +103,7 @@ def run_delivery(
     external_seeds=False,
     target_exports=None,
 ):
+    """启动或恢复分批生成，并在冻结输出后统一结算。"""
     from .campaign_state import checked_intake
     from .stage_a.batch_control import run_batch
     from .stage_a.intake import load_external_seeds, reference_scope
@@ -167,14 +186,13 @@ def run_delivery(
             raise TimeoutError("Wall budget exhausted")
 
         def timeout(*args):
+            """将本次超时转换为可记录的运行异常。"""
             raise TimeoutError("Arm wall time exhausted")
 
         old = signal.signal(signal.SIGALRM, timeout)
         signal.setitimer(signal.ITIMER_REAL, left)
         try:
-            bank = read(state_io.packed_bank())["records"]
-            seed_ids = {s["id"] for s in seeds}
-            bank = [r for r in bank if r["id"] not in seed_ids]
+            bank = []
             save(run / "seeds.json", seeds)
             if (run / "checkpoint.json").exists():
                 state = state_io.restore(run)

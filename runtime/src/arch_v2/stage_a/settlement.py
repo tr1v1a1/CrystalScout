@@ -1,50 +1,64 @@
 """Audit official V5 and the separate joint-hull, low-moment and anonymous-framework results."""
 
+
+# ===========================================================
+#                           Imports
+# ===========================================================
+from __future__ import annotations
+
 import json
 from collections import Counter
 from pathlib import Path
 
-from arch_v2.assets import RUNTIME, analyzer
+from pymatgen.core import Structure
+
+from arch_v2.assets import RUNTIME, analyzer, read
 from arch_v2.assets import digest as sha
-from arch_v2.assets import read
 from arch_v2.assets import save as write
 from arch_v2.element_tiers import BAN
 from arch_v2.stage_a.common import moments
 from arch_v2.stage_a.intake import reference_scope
 from physical_eval import load_model
-from pymatgen.core import Structure
 from scan_terminal import target_metrics
 from structure_utils import structure_digest
 
 from .diagnostics import frameworks, lineage, register_lineages
 from .funnel import lp_distance, pressure_funnels
-from .gap_head import batch_score
+from .gap_head import features
 from .physical_gates import AnonymousFrameworkTracker, DynamicJointHull, composition_key
 
+
+# ===========================================================
+#                 Configuration and Constants
+# ===========================================================
 EPS = 1e-7
 
 
 RECOVERED = {"V", "Fe", "Co", "Ni"}
 
 
-def material_tier(label, gap, balanced, anion, odd):
+# ===========================================================
+#                  Electronic Classification
+# ===========================================================
+def material_tier(label, odd):
+    """根据电子类别和填充奇偶性划分材料层级。"""
     if label == "TI_or_TCI" and odd:
         return "filling_inconsistent_TI"
     if odd and label == "TSM":
         return "metal_or_semimetal"
     if label == "trivial":
         return "trivial"
-    if (label == "TI_or_TCI" and (balanced or gap >= 0.50 or anion)) or (
-        label == "TSM" and gap >= 0.50
-    ):
-        return "gap_potential"
-    return "metal_or_semimetal"
+    return "gap_not_evaluated"
 
 
 def layer(rows):
-    formulas = lambda v: len({r["formula"] for r in v})
+    """统计当前层级的结构和化学式。"""
+    def formulas(v):
+        """提取去重后的化学式。"""
+        return len({r["formula"] for r in v})
 
     def count(v):
+        """统计符合条件的条目。"""
         return dict(
             structures=len(v),
             formulas=formulas(v),
@@ -64,34 +78,26 @@ def layer(rows):
     )
 
 
-def electronic_subtiers(rows):
-    names = (
-        "valence_balanced_and_gap_prob_ge_050",
-        "valence_balanced_only",
-        "gap_prob_ge_050_only",
-        "typical_anion_only_narrow_gap_pool",
-        "intermetallic_metal_or_semimetal",
-    )
-    counts = dict.fromkeys(names, 0)
-    for r in rows:
-        if r["primitive_Z"] % 2:
-            counts["odd_filling_metal_or_semimetal"] = (
-                counts.get("odd_filling_metal_or_semimetal", 0) + 1
-            )
-            continue
-        balanced = r["valence_balanced"]
-        gapped = r["gapped_prob"] >= 0.50
-        idx = (
-            0
-            if balanced and gapped
-            else 1 if balanced else 2 if gapped else 3 if r["typical_anion"] else 4
-        )
-        counts[names[idx]] += 1
-    assert sum(counts.values()) == len(rows)
-    return counts
+def electronic_subtiers(rows, *, no_gap_model=True):
+    """汇总电子性质的子层级。"""
+    groups = Counter()
+    for row in rows:
+        if row["primitive_Z"] % 2:
+            groups["odd_filling"] += 1
+        elif row["valence_balanced"]:
+            groups["even_common_balance"] += 1
+        elif row["broad_balance"]:
+            groups["even_broad_balance_only"] += 1
+        else:
+            groups["even_unbalanced"] += 1
+    return dict(groups)
 
 
+# ===========================================================
+#                     Terminal Evaluation
+# ===========================================================
 def terminal_rows(es, mapping, grades, dual, eligible, reference):
+    """汇总终评阶段的逐结构结果。"""
     ids = set(eligible["target_ids"])
     model = load_model("cpu")[0]
     tracker = AnonymousFrameworkTracker()
@@ -130,7 +136,8 @@ def terminal_rows(es, mapping, grades, dual, eligible, reference):
             _, mu = moments(model, cell)
         except (ValueError, RuntimeError, FloatingPointError):
             pass
-        prob, common, broad, anion = batch_score([cell])[0]
+        vec = features(cell)
+        common, broad, anion = bool(vec[-9]), bool(vec[-8]), bool(vec[25])
         prim = analyzer(cell).get_primitive_standard_structure()
         z = int(sum(s.specie.Z for s in prim))
         assert prim.is_ordered
@@ -165,12 +172,11 @@ def terminal_rows(es, mapping, grades, dual, eligible, reference):
                 max_site_muB=mu,
                 low_moment=mu is not None and mu < 0.10,
                 has_recovered_3d=bool(set(cell.symbol_set) & RECOVERED),
-                gapped_prob=prob,
                 valence_balanced=common,
                 broad_balance=broad,
                 typical_anion=anion,
                 primitive_Z=z,
-                physical_tier=material_tier(label, prob, common, anion, z % 2),
+                physical_tier=material_tier(label, z % 2),
                 energy_per_atom=energy,
                 mp_Ed=e["official_hull_eV_per_atom"],
             )
@@ -189,6 +195,7 @@ def terminal_rows(es, mapping, grades, dual, eligible, reference):
 
 
 def settle(run):
+    """汇总终评结果并写出结算记录。"""
     root = Path(run).resolve()
     contract = read(root / "contract.json")
     expected = contract["limits"]["target_exports"]
@@ -305,7 +312,10 @@ def settle(run):
             and unresolved == 0
         ),
         pressures=pressure_funnels(rows, cells),
-        electronic_subtiers_on_strict_joint_low_moment=electronic_subtiers(cohort),
+        no_gap_model=True,
+        electronic_subtiers_on_strict_joint_low_moment=electronic_subtiers(
+            cohort, no_gap_model=True
+        ),
         dual_view=dict(agree=agree, total=n, rate=agree / n),
         recovered_elements=breakdown,
         lineage_overlap=lineage_summary,
