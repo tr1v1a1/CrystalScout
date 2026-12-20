@@ -1,5 +1,11 @@
 """官方资源身份、晶胞约定和只读输入。"""
 
+
+# ===========================================================
+#                           Imports
+# ===========================================================
+from __future__ import annotations
+
 import csv
 import hashlib
 import importlib.util
@@ -9,9 +15,14 @@ from functools import lru_cache
 from pathlib import Path
 from tempfile import NamedTemporaryFile
 
-from compute_device import compute_device
 from pymatgen.symmetry.analyzer import SpacegroupAnalyzer
 
+from compute_device import compute_device
+
+
+# ===========================================================
+#                 Configuration and Constants
+# ===========================================================
 BENCH = Path(__file__).resolve().parents[3]
 
 
@@ -21,7 +32,7 @@ RUNTIME = BENCH / "runtime"
 OUT = RUNTIME / "data/delivery"
 
 
-RES = Path(os.environ.get("C4_RESOURCE_ROOT") or RUNTIME / "resources").resolve()
+RES = Path(os.environ.get("RESOURCE_DIR") or os.environ.get("C4_RESOURCE_ROOT") or RUNTIME / "resources").resolve()
 
 
 EVALUATOR = RES / "kaggle_v5/matllmsearch_evaluator"
@@ -42,6 +53,9 @@ WEIGHTS = XB / "models/xbert_topology_classifier.pth"
 SYMPREC = 0.1
 
 
+# ===========================================================
+#               Input Files and Resource Loading
+# ===========================================================
 def read(path):
     """读取 JSON。"""
     return json.loads(Path(path).read_text())
@@ -97,15 +111,17 @@ def predict_cifs(paths, supplied_cell):
 
 
 def resource_root():
-    candidates = [os.environ.get("C4_RESOURCE_ROOT"), RUNTIME / "resources"]
+    """从配置或本地安装中定位可用的科学资源目录。"""
+    candidates = [os.environ.get("RESOURCE_DIR") or os.environ.get("C4_RESOURCE_ROOT"), RUNTIME / "resources"]
     for candidate in filter(None, candidates):
         root = Path(candidate).resolve()
         if (root / "band_gap_processed_5000.csv").is_file():
             return root
-    raise FileNotFoundError("Install the scientific resources or set C4_RESOURCE_ROOT")
+    raise FileNotFoundError("Install the scientific resources or set RESOURCE_DIR")
 
 
 def csv_rows(path):
+    """按源文件顺序读取晶体记录。"""
     with Path(path).open(encoding="utf-8-sig", newline="") as stream:
         reader = csv.DictReader(stream)
         if "structure" not in (reader.fieldnames or []):
@@ -114,4 +130,5 @@ def csv_rows(path):
 
 
 def auxiliary(name):
+    """定位随包分发的辅助数据。"""
     return OUT / name

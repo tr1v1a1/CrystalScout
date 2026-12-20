@@ -1,18 +1,29 @@
 """Load an external root panel and the novelty scope for a generation run."""
 
+
+# ===========================================================
+#                           Imports
+# ===========================================================
+from __future__ import annotations
+
 import json
 import math
 
 import numpy as np
 from pymatgen.core import Structure
 
-from arch_v2.assets import CSV, RUNTIME, csv_rows, read
+from arch_v2.assets import CSV, RUNTIME, csv_rows, digest, read
 from arch_v2.element_tiers import TIER2, get_tier
 from arch_v2.profile import describe
+
 from .common import DATA
 
 
+# ===========================================================
+#                     Load External Seeds
+# ===========================================================
 def load_external_seeds(path):
+    """载入并校验外部种子结构。"""
     if path.suffix.lower() == ".csv":
         rows = csv_rows(path)
     elif path.suffix.lower() == ".json":
@@ -24,7 +35,8 @@ def load_external_seeds(path):
     else:
         raise ValueError("Seed file must be CSV or JSON")
 
-    allowed = set(get_tier(TIER2).allowed_elements)
+    tier = get_tier(TIER2)
+    allowed = set(tier.allowed_elements)
     seeds, used = [], set()
     next_id = 0
     for row in rows:
@@ -43,7 +55,7 @@ def load_external_seeds(path):
             if not math.isfinite(cell.volume) or cell.volume <= 0:
                 continue
             profile = {}
-            describe(cell, profile)
+            describe(cell, profile, substitutions=tier.substitutions)
             if not profile["substitutable_orbits"]:
                 continue
             energy = float(row.get("e_hull_distance") or 0.0)
@@ -94,7 +106,8 @@ def load_external_seeds(path):
 
 
 def reference_scope(reference):
-    if reference.samefile(CSV):
+    """Terminal novelty audit only. Search uses the MP composition index."""
+    if reference.samefile(CSV) or digest(reference) == digest(CSV):
         return (
             set(read(DATA / "excluded_formulas.json")),
             read(RUNTIME / "resources/manifest.json")["reference_csv_rows"],

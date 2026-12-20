@@ -7,6 +7,7 @@
 from __future__ import annotations
 
 import fcntl
+import random
 import signal
 import time
 from dataclasses import asdict, dataclass, replace
@@ -17,10 +18,8 @@ from pymatgen.core import Structure
 from arch_v2.assets import auxiliary
 
 from . import campaign_state as state_io
-from .assets import digest, read, save
-from .ballots import OUTPUT, RESERVE, scheduling_calls
-from .ballots import records as records
-from .ballots import request_metrics as request_metrics
+from .assets import CSV, RUNTIME, digest, read, save
+from .ballots import OUTPUT, RESERVE, records, request_metrics, scheduling_calls
 from .lazy_matcher import LazyMenuAndBucketMatcher
 from .worker_pool import PersistentPhysicsPool
 
@@ -45,11 +44,10 @@ class Limits:
 SMOKE = Limits(2, 10, 20, 6, 96000, 1800, 3600, 0, 1)
 
 
-def manifest_inputs(source, reference):
+def manifest_inputs(source):
     """汇总运行合同所需的输入标识。"""
     return dict(
         seed_csv=digest(source),
-        reference=digest(reference),
         phase76=digest(auxiliary("phase76.pkl.gz")),
         policy=digest(auxiliary("policy.json")),
     )
@@ -105,11 +103,17 @@ def run_delivery(
     *,
     external_seeds=False,
     target_exports=None,
+    selector="llm",
+    seed=None,
+    token_limit=None,
+    no_gap_model=True,
 ):
     """启动或恢复分批生成，并在冻结输出后统一结算。"""
     from .campaign_state import checked_intake
+    from .macroreact.mp_search import MPFormulas
+    from .stage_a import fast, oral_a
     from .stage_a.batch_control import run_batch
-    from .stage_a.intake import load_external_seeds, reference_scope
+    from .stage_a.intake import load_external_seeds
     from .terminal import verify_terminal
 
     run = Path(run).resolve()
@@ -121,18 +125,32 @@ def run_delivery(
             contract["prepared"],
         )
         limits = Limits(**contract["limits"])
+        if (selector, seed) != (contract.get("selector", "llm"), contract.get("seed")):
+            raise ValueError("Resume selector or seed differs")
+        if not contract.get("mp_blind") or not contract.get("no_gap_model"):
+            raise ValueError("Resume requires a reference-free search checkpoint")
         external_seeds = contract.get("external_seeds", False)
     else:
         source, reference = Path(source).resolve(), Path(reference).resolve()
         limits = SMOKE if smoke else Limits()
+        if token_limit is not None:
+            if smoke or not RESERVE <= token_limit <= limits.tokens:
+                raise ValueError("Invalid token limit")
+            limits = replace(limits, tokens=token_limit)
         if target_exports is not None:
             if target_exports < 1 or (smoke and target_exports != SMOKE.target_exports):
                 raise ValueError("Target must be positive (exactly 2 for --smoke-test)")
             limits = replace(limits, target_exports=target_exports)
-    hashes = manifest_inputs(source, reference)
+    hashes = manifest_inputs(source)
+    current_flags = sorted(oral_a.active_flags())
+    fast_flags = sorted(fast.flags())
+    if fast_flags and not set(("p1", "p2", "p3", "p4")) <= set(current_flags):
+        raise ValueError("Fast policies require all four search modules")
     if resume and (
-        contract.get("version") != "turbo_v3"
+        contract.get("fast_flags", []) != fast_flags
+        or contract.get("version") != "turbo_v3"
         or any(contract["hashes"].get(k) != v for k, v in hashes.items())
+        or contract.get("oral_a_flags", []) != current_flags
     ):
         raise ValueError("Resume protocol or resources differ")
     seeds = (
@@ -140,7 +158,10 @@ def run_delivery(
         if external_seeds
         else checked_intake(Path(intake), source)
     )
-    formulas, _ = reference_scope(reference)
+    if seed is not None:
+        seeds = list(seeds)
+        random.Random(seed).shuffle(seeds)
+    formulas = MPFormulas(gates.hull)
     key, config = credentials()
     seed_digest = digest(source if external_seeds else Path(intake) / "seeds.json")
     if not resume:
@@ -159,7 +180,13 @@ def run_delivery(
                 hashes=hashes,
                 limits=asdict(limits),
                 smoke=smoke,
+                selector=selector,
+                seed=seed,
                 external_seeds=external_seeds,
+                oral_a_flags=current_flags,
+                fast_flags=fast_flags,
+                no_gap_model=True,
+                mp_blind=True,
             )
         identity = state_io.stamp(
             {
@@ -182,6 +209,8 @@ def run_delivery(
         if resume and (run / "result.json").is_file():
             result = read(run / "result.json")
             if result.get("settled"):
+                if contract["hashes"].get("reference") != digest(reference):
+                    raise ValueError("Terminal reference changed")
                 return result
         started = contract["started"]
         left = started + limits.wall_seconds - time.time()
@@ -202,12 +231,21 @@ def run_delivery(
                 gates.begin(run, state)
             else:
                 state = state_io.initial_state(run, seeds)
+                state["mp_blind"] = True
                 state_io.commit(run, state)
             if resume:
                 state_io.append(
                     run / "resume_events.jsonl",
                     dict(time=state_io.now(), last_committed_batch=state["batch"]),
                 )
+            if key and not smoke:
+                # A pending batch recovers its own posts in Budget.
+                config["ballot_posts"] = [
+                    post
+                    for i in range(1, state["batch"] + 1)
+                    for folder in (run / f"batch_{i:04d}").glob("decision_*")
+                    for post in records(folder)
+                ]
             if not stop_reason(state, limits, started):
                 config.update(
                     max_output_tokens=OUTPUT,
@@ -221,7 +259,11 @@ def run_delivery(
                         read(run / f"batch_{i:04d}" / "menu_prescreen.json")["scores"]
                     )
                 with PersistentPhysicsPool(
-                    run, reference, read(auxiliary("policy.json"))
+                    run,
+                    None,
+                    read(auxiliary("policy.json")),
+                    workers=7 if "speed" in fast_flags and not smoke else 4,
+                    no_gap_model=True,
                 ) as pool:
                     while not stop_reason(state, limits, started):
                         if not run_batch(
@@ -246,7 +288,21 @@ def run_delivery(
                             flush=True,
                         )
             reason = stop_reason(state, limits, started) or "frontier_exhausted"
+            # The novelty reference first becomes visible at settlement.
+            ref_digest = digest(reference)
+            if reference == CSV.resolve():
+                expected = read(RUNTIME / "resources/manifest.json")["files_sha256"]
+                if ref_digest != expected[CSV.name]:
+                    raise ValueError("Official novelty reference digest mismatch")
+            if contract["hashes"].setdefault("reference", ref_digest) != ref_digest:
+                raise ValueError("Terminal reference changed")
+            save(run / "contract.json", contract)
             out = verify_terminal(run, state, limits, reference, started, reason)
+            if "ballot_posts" in config:
+                posts = config["ballot_posts"]
+                valid = sum(p["status"] == "valid" for p in posts)
+                out["usage"] = request_metrics(posts, valid)
+                save(run / "api_usage.json", out["usage"])
             out.update(
                 protocol_version="turbo_v3",
                 menu_prescreen_stats=state.get("menu_prescreen_stats", {}),

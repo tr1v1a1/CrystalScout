@@ -217,10 +217,12 @@ def selected_parent(state, seeds, controller, slot):
 
     def intake():
         """选择允许进入当前搜索阶段的母体。"""
+        order = state.get("intake_order")
         while state["intake"] < len(states):
-            s = states[state["intake"]]
+            idx = state["intake"]
             state["intake"] += 1
-            choice, _ = controller.select_frontier([s], 0, None, None)
+            s_item = {"root_id": order[idx]} if order else states[idx]
+            choice, _ = controller.select_frontier([s_item], 0, None, None)
             if choice:
                 return choice, "root_intake"
         return None, "exhausted"
@@ -325,12 +327,28 @@ def settle(state, rows, target, folder, gate, investment):
         if row["admission"] == "accepted":
             item["final_sha256"] = entry["final"]["sha256"]
             state["healthy"].append(item)
-            eligible, _ = target_eligibility(entry)
+            if entry.get("search_proxy_only"):
+                if not state.get("mp_blind") or not (
+                    entry["science"]["structure_sha256"]
+                    == entry["topology"]["structure_sha256"]
+                    == item["final_sha256"]
+                ):
+                    raise ValueError("Unbound blind-search feedback")
+                eligible = (
+                    entry["mp_stable"]
+                    and entry["quality_passed"]
+                    and entry["topology"]["predicted_class"] in ("TI_or_TCI", "TSM")
+                )
+            else:
+                if state.get("mp_blind"):
+                    raise ValueError("Blind search received reference feedback")
+                eligible, _ = target_eligibility(entry)
             if eligible is None:
                 raise ValueError("Healthy candidate has incomplete target evidence")
             entry["target_hit"] = bool(eligible)
             measured.append(entry)
-            if row["substitutions"] < 4:
+            # A reserve can be exported, but cannot seed second-order edits.
+            if row["substitutions"] < 4 and not row.get("slate_swap"):
                 state["nodes"].append(
                     dict(
                         id=item["id"],
@@ -347,11 +365,13 @@ def settle(state, rows, target, folder, gate, investment):
     inv = investment(measured, [r["candidate_id"] for r in measured if r["target_hit"]])
     if inv["unknown"]:
         raise ValueError("Unresolved investment feedback")
+    if state.get("mp_blind"):
+        inv["search_proxy_only"] = True
     save(folder / "invest_batch.json", inv)
     for r, i in zip(measured, inv["rows"], strict=True):
         k = r["root_id"]
         state["joint_hits"][k] += int(r["target_hit"])
-        state["book"][k]["hits"] += int(r["official_hit"])
+        state["book"][k]["hits"] += int(r.get("mp_stable", r["official_hit"]))
         state["target_rows"].append(
             dict(
                 candidate_id=r["candidate_id"],
@@ -360,11 +380,19 @@ def settle(state, rows, target, folder, gate, investment):
                 topology=r["topology"],
                 invest=i["invest"],
                 Ed=r["official_hull_eV_per_atom"],
+                **(
+                    dict(search_proxy_only=True, quality_passed=r["quality_passed"])
+                    if state.get("mp_blind")
+                    else {}
+                ),
             )
         )
     return rows
 
 
+# ===========================================================
+#                         Materialize
+# ===========================================================
 def materialize(run, state):
     """从当前状态生成可供检查的运行记录。"""
     rows = []
@@ -409,9 +437,6 @@ def materialize(run, state):
     save(run / "healthy_exports.json", state["healthy"])
 
 
-# ===========================================================
-#                            Commit
-# ===========================================================
 def commit(run, state):
     """保存已完成批次并更新断点位置。"""
     # Immutable batch.state plus an atomic pointer is the only restart authority.
@@ -478,4 +503,6 @@ def checked_intake(prepared, source, reference=None):
             or health["final_sha256"] != seed["structure_sha256"]
         ):
             raise ValueError("Invalid root receipt: " + seed["id"])
+        seed.pop("stratum", None)
+        seed.pop("gap pbe", None)
     return seeds
