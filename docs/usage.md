@@ -1,6 +1,6 @@
 # 运行指南
 
-以下命令从仓库根目录执行。完整命令列表见 `bash generate.sh --help`。核验已发布的结构与计数只需运行 `bash generate.sh --verify`。也可直接在浏览器中打开[离线报告](../report.html)。
+以下命令从仓库根目录执行。完整命令列表见 `bash generate.sh --help`。核验已发布的结构与计数只需运行 `bash generate.sh --verify`。
 
 ## 安装科学环境与资源
 
