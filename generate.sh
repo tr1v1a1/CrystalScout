@@ -2,177 +2,111 @@
 set +x
 set -euo pipefail
 
-# ============================================
-# External LLM API Configuration (Live Run Only)
-# ============================================
-API_BASE_URL="${API_BASE_URL:-}"
-API_KEY="${API_KEY:-}"
-MODEL="${MODEL:-}"
-# Live generation uses the registered medium reasoning effort.
-# Offline verification (--verify) and re-evaluation (--evaluate) require NO API or network.
 
-# ============================================
-# Evaluation & Runtime Configuration
-# ============================================
-# Scientific compute device for --check-env and --evaluate (cpu or cuda; default auto-detects cpu on macOS).
-DEVICE="${DEVICE:-}"
-
-# Output parent directory for new evaluation or generation runs (relative to submission root).
-OUTPUT_DIR="${OUTPUT_DIR:-}"
-
-# Optional overrides for external generation inputs and the additional JSON copy.
-DATASET_PATH="${DATASET_PATH:-}"
-SEED_PATH="${SEED_PATH:-}"
-TARGET_EXPORTS="${TARGET_EXPORTS:-}"
-OUTPUT_JSON="${OUTPUT_JSON:-}"
-
-caller_dir="$PWD"
-if [[ -n "${C4_PYTHON:-}" && "$C4_PYTHON" != /* && "$C4_PYTHON" == */* ]]; then
-  C4_PYTHON="$caller_dir/$C4_PYTHON"
-fi
-project_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)"
-cd -- "$project_dir"
-
-load_api_env() {
-  local env_file="$project_dir/.api.env"
-  [[ -f "$env_file" ]] || return 0
-  local line key val
-  while IFS= read -r line || [[ -n "$line" ]]; do
-    line="${line%$'\r'}"
-    [[ -z "$line" || "$line" == \#* ]] && continue
-    [[ "$line" == *=* ]] || continue
-    key="${line%%=*}"
-    val="${line#*=}"
-    case "$key" in
-      API_BASE_URL) [[ -z "$API_BASE_URL" ]] && API_BASE_URL="$val" ;;
-      API_KEY)      [[ -z "$API_KEY" ]] && API_KEY="$val" ;;
-      MODEL)        [[ -z "$MODEL" ]] && MODEL="$val" ;;
-    esac
-  done < "$env_file"
-  return 0
+# ===========================================================
+#        External LLM API Configuration (Live Run Only)
+# ===========================================================
+clear_api_credentials() {
+  unset API_KEY MODEL API_BASE_URL REASONING_EFFORT
 }
 
-api_configured() {
-  [[ -n "${API_BASE_URL//[[:space:]]/}" && -n "${MODEL//[[:space:]]/}" && -n "${API_KEY//[[:space:]]/}" ]]
+
+# ===========================================================
+#              Evaluation & Runtime Configuration
+# ===========================================================
+setup_environment() {
+  cd -- "$root"
+  bash scripts/setup_env.sh
+  .venv/bin/python -B scripts/setup_resources.py --download
+  COMPUTE_BACKEND=local LOCAL_PYTHON="$root/.venv/bin/python" RESOURCE_DIR="$root/runtime/resources" \
+    exec bash generate.sh --check-env
 }
 
-if [[ $# -eq 0 ]]; then
-  load_api_env
-  if api_configured; then
-    set -- --run
-  else
-    echo '包根目录 input.json 已包含本次提交的 1,000 个晶体结构，可用 --verify 或 --evaluate input.json 核验。'
-    echo '重新生成请先运行 bash generate.sh --API setup，或导出 API_BASE_URL、MODEL 和 API_KEY，然后运行 bash generate.sh 即可按默认目标生成 1,000 个结构。'
-    set -- --help
-  fi
-fi
-if [[ $# -ge 2 && ( "$1" == "--API" || "$1" == "--api" ) && "$2" == "setup" ]]; then
-  shift 2
-  set -- --setup-api "$@"
-fi
-case "$1" in
-  --run-dir|--seeds|--reference|--target-exports|--output) set -- --run "$@" ;;
-  --api-setup|--API-setup) shift; set -- --setup-api "$@" ;;
+
+# ===========================================================
+#             Path Resolution & Credential Loading
+# ===========================================================
+root="$(cd -- "$(dirname -- "${BASH_SOURCE[0]:-${0:-generate.sh}}")" && pwd -P)"
+# API setup may need the environment for --from-env. Live runners load their own settings.
+case "${1:-}" in
+  --DEVICE|--device|--setup-device|--device-setup|--DEVICE-setup|--setup|--setup-resources|--verify)
+    clear_api_credentials ;;
 esac
 
-case "$1" in
+
+# ===========================================================
+#                   CLI Mode Dispatch & Help
+# ===========================================================
+option() {
+  printf '  %-28s  %s\n' "${1:-}" "${2:-}"
+}
+
+show_help() {
+  printf '%s\n' 'Usage: bash generate.sh MODE [options]' '' 'Search materials'
+  option '--prepare [--ranked]' 'Prepare the development library. Use --check for read-only checks.'
+  option '--search' 'Search without a language model. Default output is 150 structures.'
+  option '  --target-exports 150|1000' 'Set the target. Use --run-dir DIR to select the output folder.'
+  option '  --goal TEXT [--live]' 'Reuse a saved goal. Only --live permits paid calls.'
+  option '  --mp-blind' 'Use MP and geometry only until terminal novelty scoring.'
+  option '  --r4-panel 80|200|1000' 'Use a balanced blind panel with optional --live slate selection.'
+  option '  --decision-tools' 'Use with --goal TEXT. Add --panel-pilot for the 400-parent panel.'
+  option '--smoke-test [--run-dir DIR]' 'Test real physics on two crystals without API calls.'
+  option '--evaluate [FILE]' 'Re-score structures (default input.json). Optional --reference FILE.'
+  option '--verify' 'Verify the archived delivery locally.'
+  printf '\n%s\n' 'Configure and check'
+  option '--DEVICE setup' 'Configure compute (default Colab CPU). --test checks access without a VM.'
+  option '--API setup [--effort LEVEL]' 'Configure the model. --test sends a potentially billable request.'
+  option '' 'Omit effort by default or use none, minimal, low, medium, high or xhigh.'
+  option '  Setup options' '--show, --test, --from-env, --clear or --help for either setup command.'
+  option '--check-env' 'Verify the scientific environment on the selected backend.'
+  option '--setup' 'Install locally and download scientific resources.'
+  option '--setup-resources' 'Download scientific resources only.'
+  printf '\n%s\n' 'Seed-based generation'
+  option '--run' 'Generate 1,000 by default. Only the llm selector uses API access.'
+  option '  --selector MODE' 'Choose llm (default), utility or random.'
+  option '  --seeds FILE' 'Set the seed file. Optional --reference FILE and --seed INT.'
+  option '  --target-exports N' 'Set the target. Optional --token-limit N.'
+  option '  --run-dir DIR' 'Set the working directory. Optional --output FILE.'
+  option '  --no-gap-model' 'Accepted for compatibility. Gap scoring was removed.'
+  option '--resume DIR' 'Resume a seed-based run or a smoke test.'
+  printf '\n%s\n' 'Use --search --help, --API setup --help or --DEVICE setup --help. See docs/usage.md.'
+}
+
+if (( $# == 0 )); then set -- --help; fi
+case "${1:-}" in
   --help|-h)
-    cat <<'HELP'
-Usage: bash generate.sh [--help | --setup | --setup-resources | --API setup | --run | --smoke-test | --resume RUN_DIR | --verify | --check-env | --evaluate [structures.json]]
-  --setup        Install the environment and verified public resources, then check the installation.
-  --setup-resources  Download missing or damaged scientific assets and verify all 21 files.
-  --API setup    Configure local external LLM API settings (.api.env, mode 0600, gitignored).
-                 Aliases: --setup-api, --api-setup. Options: --show, --test, --clear, --from-env.
-  --help         Show available modes and input options.
-  No arguments   With API credentials, start --run. Otherwise show the archived input and this help.
-  --run          Generate valid structures (default 1,000), then evaluate and settle them.
-                 Reads API_BASE_URL, MODEL and API_KEY from env or .api.env (env takes precedence).
-                 Compatible services must support structured responses and medium reasoning effort.
-  --run-dir DIR  New run directory (default runs/stage_a_<timestamp>).
-  --seeds PATH   External CSV or JSON seeds (SEED_PATH). Default: packaged 400 seeds.
-  --reference PATH  Novelty reference CSV or JSON (DATASET_PATH) for generation and evaluation.
-  --target-exports N  Positive generation target (TARGET_EXPORTS). Offline smoke target is 2.
-  --output PATH  Additional copy of the settled input.json (OUTPUT_JSON).
-  --resume DIR   Continue an explicit run from its last committed outer batch.
-  --smoke-test   Offline two-crystal test using a deterministic ballot and the real physics workers.
-  --verify       Verify the registered delivery inputs, final CIFs, scientific counts,
-                 experiment receipts and package text offline with the Python standard library.
-  --check-env    Verify Python dependencies, CHGNet weights, and scientific resource SHA-256s.
-  --evaluate     Re-evaluate structures (default: archived input.json) from scratch with untouched V5
-                 CHGNet relaxation, convex-hull stability, novelty against DATASET_PATH, and
-                 dual-cell XBERT topology screening. Pass the new run's input.json to evaluate a delivery.
-Use C4_PYTHON=/absolute/path/to/python to select an existing Python environment, and
-C4_RESOURCE_ROOT=/absolute/path/to/resources (or scripts/setup_resources.py) for large assets.
-HELP
+    show_help
     exit 0 ;;
+  --DEVICE|--device|--API|--api)
+    mode="${1:-}"
+    if [[ "${2:-}" != setup ]]; then echo "Use $mode setup --help." >&2; exit 2; fi
+    shift 2
+    case "$mode" in
+      --DEVICE|--device) set -- --setup-device "$@" ;;
+      *) set -- --setup-api "$@" ;;
+    esac ;;
+esac
+
+
+# ===========================================================
+#                  Execution & Runner Handoff
+# ===========================================================
+case "${1:-}" in
+  --setup-device|--device-setup|--DEVICE-setup)
+    shift
+    exec python3 -B "$root/scripts/setup_device.py" "$@" ;;
+  --setup-api|--api-setup|--API-setup)
+    shift
+    exec python3 -B "$root/scripts/setup_api.py" "$@" ;;
   --setup)
     [[ $# -eq 1 ]] || exit 2
-    bash scripts/setup_env.sh
-    .venv/bin/python -B scripts/setup_resources.py --download
-    C4_PYTHON="$project_dir/.venv/bin/python" C4_RESOURCE_ROOT="$project_dir/runtime/resources" exec bash generate.sh --check-env ;;
+    setup_environment ;;
   --setup-resources)
     [[ $# -eq 1 ]] || exit 2
-    setup_python="${PYTHON_BIN:-python3}"
-    if [[ -x .venv/bin/python ]]; then setup_python=.venv/bin/python; fi
-    exec "$setup_python" -B scripts/setup_resources.py --download ;;
-  --setup-api)
-    shift
-    setup_python="${C4_PYTHON:-}"
-    if [[ -z "$setup_python" || ! -x "$setup_python" ]]; then
-      if [[ -x "$project_dir/.venv/bin/python" ]]; then
-        setup_python="$project_dir/.venv/bin/python"
-      else
-        setup_python="${PYTHON_BIN:-python3}"
-      fi
-    fi
-    unset C4_PYTHON
-    export API_BASE_URL API_KEY MODEL
-    exec "$setup_python" -B scripts/setup_api.py "$@" ;;
-  --API|--api)
-    echo 'Use: bash generate.sh --API setup [--show | --test | --clear | --from-env]' >&2
-    exit 2 ;;
+    exec "${PYTHON_BIN:-python3}" -B "$root/scripts/setup_resources.py" --download ;;
   --verify)
     [[ $# -eq 1 ]] || { echo 'Use --verify alone.' >&2; exit 2; }
-    verify_python="${C4_PYTHON:-}"
-    if [[ -z "$verify_python" || ! -x "$verify_python" ]]; then
-      if [[ -x "$project_dir/.venv/bin/python" ]]; then
-        verify_python="$project_dir/.venv/bin/python"
-      else
-        verify_python="python3"
-      fi
-    fi
-    unset C4_PYTHON
-    exec "$verify_python" -I -B scripts/portable.py --verify ;;
-  --check-env|--evaluate|--run|--smoke-test|--resume) ;;
+    exec python3 -I -B "$root/scripts/portable.py" --verify ;;
   *)
-    echo 'Unknown mode. Use bash generate.sh --help.' >&2
-    exit 2 ;;
+    exec python3 -B "$root/scripts/portable.py" "$@" ;;
 esac
-
-case "$1" in
-  --run|--resume) load_api_env ;;
-esac
-if [[ "$1" == "--run" ]] && ! api_configured; then
-  echo 'Set API_BASE_URL, MODEL and API_KEY or use bash generate.sh --API setup.' >&2
-  exit 2
-fi
-
-runner="${C4_PYTHON:-}"
-if [[ -z "$runner" ]]; then
-  if [[ -x "$project_dir/.venv/bin/python" ]]; then
-    runner="$project_dir/.venv/bin/python"
-  fi
-fi
-if [[ -z "$runner" || ! -x "$runner" ]]; then
-  echo 'Python environment unavailable. Set C4_PYTHON=/abs/path/to/python or run bash generate.sh --setup.' >&2
-  exit 2
-fi
-
-unset C4_PYTHON
-export API_BASE_URL API_KEY MODEL
-export DATASET_PATH SEED_PATH TARGET_EXPORTS OUTPUT_JSON DEVICE OUTPUT_DIR
-export MPLBACKEND=Agg
-case "$1" in
-  --run|--smoke-test|--resume|--evaluate) cd -- "$caller_dir" ;;
-esac
-exec "$runner" -B "$project_dir/scripts/portable.py" "$@"

@@ -1,15 +1,24 @@
 """Portable offline verifier, environment checker, and standalone V5 + XBERT evaluator."""
+
+
+# ===========================================================
+#                           Imports
+# ===========================================================
 from __future__ import annotations
 
 import argparse
 import hashlib
 import json
 import os
-from pathlib import Path
 import re
 import sys
 import time
+from pathlib import Path
 
+
+# ===========================================================
+#                 Configuration and Constants
+# ===========================================================
 SCRIPTS = Path(__file__).resolve().parent
 ROOT = SCRIPTS.parent
 SCIENCE = ROOT / "runtime"
@@ -42,6 +51,9 @@ BRAND_PATTERN = re.compile(
 sys.path.insert(0, str(SCRIPTS))
 
 
+# ===========================================================
+#                          Read JSON
+# ===========================================================
 def read_json(path: Path):
     """Read UTF-8 JSON file."""
     return json.loads(path.read_text(encoding="utf-8"))
@@ -64,12 +76,12 @@ def canonical_structure_sha256(cell: dict) -> str:
     return hashlib.sha256(encoded).hexdigest()
 
 
-#===========================================================
-#       Environment Check & Standalone Offline Evaluator
-#===========================================================
+# ===========================================================
+#          Environment Checks and Offline Evaluation
+# ===========================================================
 def resolve_resource_root() -> Path:
     """Locate the configured resource directory or the packaged installation."""
-    env_root = os.environ.get("C4_RESOURCE_ROOT", "").strip()
+    env_root = os.environ.get("RESOURCE_DIR", "").strip()
     candidates = []
     if env_root:
         candidates.append(Path(env_root))
@@ -80,19 +92,20 @@ def resolve_resource_root() -> Path:
     return (SCIENCE / "resources").resolve()
 
 
-def check_env() -> Path:
+def check_env(*, search=False) -> Path:
     """Verify upstream 21 resource files, Python packages, and CHGNet checkpoint."""
     from setup_resources import digest, verify_installed
 
     res_root = resolve_resource_root()
-    verified = verify_installed(res_root)
+    verified = verify_installed(res_root, search=search)
 
     sys.path.insert(0, str(SCIENCE / "src"))
-    from compute_device import compute_device
+    import ase  # noqa: F401
     import chgnet  # noqa: F401
     import pymatgen  # noqa: F401
-    import ase  # noqa: F401
     import spglib  # noqa: F401
+
+    from compute_device import compute_device
     from physical_eval import CHECKPOINT
 
     manifest = read_json(CATALOG)
@@ -117,7 +130,7 @@ def check_env() -> Path:
 def evaluate(input_file: Path, reference: Path | None = None) -> None:
     """Re-score input structures from scratch against DATASET_PATH using untouched V5 + dual-cell XBERT."""
     res_root = check_env()
-    os.environ["C4_RESOURCE_ROOT"] = str(res_root)
+    os.environ["RESOURCE_DIR"] = str(res_root)
 
     sys.path.insert(0, str(SCIENCE / "src"))
     import scan_terminal
@@ -155,10 +168,34 @@ def evaluate(input_file: Path, reference: Path | None = None) -> None:
     )
 
 
+# ===========================================================
+#                       Search Dispatch
+# ===========================================================
+def search(argv, *, prepare=False):
+    """Parse and validate all options before accessing credentials or importing science code."""
+    source = str(SCIENCE / "src")
+    sys.path.insert(0, source)
+    from arch_v2.macroreact.cli import parse_args
+
+    parser, args = parse_args(argv, prepare=prepare)
+    if args.live:
+        from setup_api import live_config
+        try:
+            cfg = live_config(require_https=True)
+        except (OSError, ValueError) as exc:
+            parser.error(f"Invalid live configuration. {exc}")
+        os.environ.update(cfg)
+    os.environ.update(PYTHONPATH=source, PYTHONDONTWRITEBYTECODE="1")
+    from arch_v2.macroreact.campaign import execute
+    execute(parser, args)
+
+
+# ===========================================================
+#                   Command Line Entry Point
+# ===========================================================
 def main() -> None:
+    """解析命令行选项并启动对应任务。"""
     args = sys.argv[1:]
-    if args and args[0] == "--run-dir":
-        args = ["--run", *args]
     if args == ["--verify"]:
         campaign = read_json(ROOT / "evidence/manifest.json")["primary_campaign"]
         if campaign != "rep10_ext_medium_1000":
@@ -166,11 +203,69 @@ def main() -> None:
         from verify_stage_a import verify_stage_a
         verify_stage_a(ROOT, BRAND_PATTERN)
         return
+    if args and args[0] == "--macroreact":
+        args[0] = "--search"
+    if not args or args[0] not in (
+        "--check-env", "--prepare", "--search", "--evaluate", "--run", "--resume", "--smoke-test"
+    ):
+        print("Unknown mode. Use bash generate.sh --help.", file=sys.stderr)
+        raise SystemExit(2)
+    mode = args[0]
+    library = mode in ("--search", "--prepare")
+    if library and any(flag in args for flag in ("-h", "--help")):
+        search(["--help"], prepare=mode == "--prepare")
+        return
+    if mode == "--resume" and len(args) < 2:
+        raise SystemExit("Use --resume RUN_DIR")
+    from setup_api import clear_api_env, live_config
+    if mode not in ("--run", "--resume") and not (mode == "--search" and "--live" in args):
+        clear_api_env()
+
+    from setup_device import effective_settings, local_limit, local_python
+    try:
+        settings = effective_settings()
+    except (ValueError, OSError) as exc:
+        raise SystemExit(f"Invalid compute settings: {exc}") from exc
+    if settings["COMPUTE_BACKEND"] == "colab":
+        from colab_cpu import run
+        run(args)
+        return
+    if library and settings["DEVICE"] == "cuda":
+        raise SystemExit("Library search and preparation require DEVICE=cpu or auto.")
+    python = local_python(settings)
+    if not os.access(python, os.X_OK) or not Path(python).is_file():
+        raise SystemExit("Set --DEVICE setup --python to an executable Python interpreter.")
+    if os.path.abspath(sys.executable) != python:
+        os.execv(python, [python, "-B", str(Path(__file__).resolve()), *args])
+    os.environ.update(settings, MPLBACKEND="Agg")
+    os.environ["MAX_WORKERS"] = str(local_limit(settings["MAX_WORKERS"]))
+    if settings["DEVICE"] == "auto":
+        os.environ.pop("DEVICE", None)
+    if library:
+        for name in ("OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS", "MKL_NUM_THREADS", "VECLIB_MAXIMUM_THREADS"):
+            os.environ[name] = "1"
+        search(args[1:], prepare=mode == "--prepare")
+        return
+    if mode in ("--run", "--resume"):
+        if mode == "--resume":
+            contract = read_json(Path(args[1]) / "contract.json")
+            live = not contract["smoke"] and contract.get("selector", "llm") == "llm"
+        else:
+            selector = argparse.ArgumentParser(add_help=False, allow_abbrev=False)
+            selector.add_argument("--selector", choices=("llm", "utility", "random"), default="llm")
+            live = selector.parse_known_args(args[1:])[0].selector == "llm"
+        if not live:
+            clear_api_env()
+        else:
+            try:
+                os.environ.update(live_config())
+            except (OSError, ValueError) as exc:
+                raise SystemExit(f"Invalid API settings. Run bash generate.sh --API setup. {exc}") from exc
     if args == ["--check-env"]:
         check_env()
         return
     if args and args[0] in ("--run", "--smoke-test", "--resume"):
-        os.environ["C4_RESOURCE_ROOT"] = str(check_env())
+        os.environ["RESOURCE_DIR"] = str(check_env(search=True))
         source = SCIENCE / "src"
         os.environ["PYTHONPATH"] = str(source)
         os.environ["PYTHONDONTWRITEBYTECODE"] = "1"
