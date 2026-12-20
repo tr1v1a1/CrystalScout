@@ -1,5 +1,11 @@
 """Ordered dispatch to persistent, independently supervised CPU workers."""
 
+
+# ===========================================================
+#                           Imports
+# ===========================================================
+from __future__ import annotations
+
 import os
 import subprocess
 import sys
@@ -11,9 +17,14 @@ from uuid import uuid4
 from .assets import read, save
 from .campaign_state import append
 from .memory_guard import process_sizes
+from .stage_a import fast
 
 
+# ===========================================================
+#               Worker Memory and Process Limits
+# ===========================================================
 def resident(pid):
+    """获取常驻内存占用。"""
     if sys.platform == "darwin":
         m = process_sizes(pid)
         return max(m["resident"], m["footprint"])
@@ -26,13 +37,30 @@ def resident(pid):
     )
 
 
+def worker_limit(requested):
+    """计算工作进程数上限。"""
+    limit = os.environ.get("MAX_WORKERS", "auto")
+    return requested if limit == "auto" else min(requested, max(1, int(limit)))
+
+
+# ===========================================================
+#                   Persistent Physics Pool
+# ===========================================================
 class PersistentPhysicsPool:
-    def __init__(self, run, reference, policy, workers=4, rotate=120):
+    """复用物理评估进程并管理轮换。"""
+    def __init__(
+        self, run, reference, policy, workers=4, rotate=120, *, isolated=False, no_gap_model=True
+    ):
+        """Initialize PersistentPhysicsPool state and dependencies."""
+        if isolated and workers != 1:
+            raise ValueError("Recovery requires one fresh worker")
+        self.isolated = isolated
+        self.no_gap_model = True
         self.root = Path(run) / "physics_pool" / uuid4().hex
         self.root.mkdir(parents=True)
-        self.reference = Path(reference)
+        self.reference = Path(reference) if reference is not None else None
         self.policy = policy
-        self.workers = workers
+        self.workers = worker_limit(workers)
         self.rotate = rotate
         self.command = [sys.executable, "-B", "-m", "arch_v2.stage_a.runner", "worker"]
         self.slots = {}
@@ -40,6 +68,7 @@ class PersistentPhysicsPool:
         self.started = 0
 
     def launch(self, i):
+        """启动指定的工作进程。"""
         self.started += 1
         folder = self.root / f"worker_{self.started:04d}"
         folder.mkdir()
@@ -51,11 +80,19 @@ class PersistentPhysicsPool:
             VECLIB_MAXIMUM_THREADS="1",
             PYTHONDONTWRITEBYTECODE="1",
         )
-        for k in ("API_KEY", "CRYSTAL_API_KEY", "EXTERNAL_LLM_API_KEY"):
+        for k in ("API_KEY", "MODEL", "API_BASE_URL", "REASONING_EFFORT",
+                  "CRYSTAL_API_KEY", "EXTERNAL_LLM_API_KEY"):
             env.pop(k, None)
+        if self.isolated and sys.platform == "darwin":
+            env.update(MallocAggressiveMadvise="1", MallocMediumZone="0", MallocNanoZone="0")
         with (folder / "worker.log").open("wb") as log:
             proc = subprocess.Popen(
-                [*self.command, str(folder), str(self.reference)],
+                [
+                    *self.command,
+                    str(folder),
+                    str(self.reference) if self.reference is not None else "--mp-blind",
+                    "--no-gap-model",
+                ],
                 stdin=subprocess.PIPE,
                 stdout=log,
                 stderr=subprocess.STDOUT,
@@ -69,16 +106,18 @@ class PersistentPhysicsPool:
         self.event(i, "started", pid=proc.pid)
 
     def event(self, i, action, **data):
+        """记录进程生命周期事件。"""
         append(
             self.root / "events.jsonl",
             dict(slot=i, event=action, time=time.time(), **data),
         )
 
     def stop(self, i, reason):
+        """停止工作进程。"""
         w = self.slots.pop(i)
         p = w["proc"]
         if p.poll() is None:
-            if reason in ("closed", "rotation"):
+            if reason in ("closed", "rotation", "memory_rotation"):
                 p.stdin.close()
                 try:
                     p.wait(timeout=3)
@@ -94,6 +133,7 @@ class PersistentPhysicsPool:
         )
 
     def __enter__(self):
+        """进入上下文并返回可用实例。"""
         try:
             for i in range(self.workers):
                 self.launch(i)
@@ -103,14 +143,29 @@ class PersistentPhysicsPool:
             raise
 
     def close(self):
+        """释放当前实例管理的资源。"""
         for i in list(self.slots):
             self.stop(i, "closed")
 
     def __exit__(self, *args):
+        """在离开上下文时清理资源。"""
         self.close()
 
     def map(self, kind, values):
-        pending = deque((i, 0) for i in range(len(values)))
+        """将任务分发给工作进程并收集结果。"""
+        if self.isolated and (self.serial or kind != "candidate" or len(values) != 1):
+            raise ValueError("Only one recovery attempt is allowed")
+        indices = range(len(values))
+        if (
+            "speed" in fast.flags()
+            and kind == "candidate"
+            and len(values) > self.workers
+        ):
+            # Start larger structures first, restore the original order on return.
+            indices = sorted(
+                indices, key=lambda i: -len(read(values[i]["row"]["raw_path"])["sites"])
+            )
+        pending = deque((i, 0) for i in indices)
         result = [None] * len(values)
         remaining = len(values)
         while remaining:
@@ -136,7 +191,16 @@ class PersistentPhysicsPool:
                             remaining -= 1
                             w["job"] = None
                             w["count"] += kind == "candidate"
-                            if w["count"] >= self.rotate:
+                            # The guard checks a lifetime peak which cannot fall.
+                            # Keep this receipt, then retire the process before
+                            # the next job inherits a guaranteed rejection.
+                            peak = reply.get("peak_rss_bytes", 0)
+                            if self.isolated:
+                                continue
+                            if peak >= self.policy["soft_bytes"]:
+                                self.stop(i, "memory_rotation")
+                                self.launch(i)
+                            elif w["count"] >= self.rotate:
                                 self.stop(i, "rotation")
                                 self.launch(i)
                             continue
@@ -162,6 +226,8 @@ class PersistentPhysicsPool:
                         reason=reason,
                     )
                     self.stop(i, reason)
+                    if self.isolated:
+                        return [dict(failure=reason, attempts=1)]
                     self.launch(i)
                     if retry == 0 and reason in (
                         "worker_crash",
@@ -193,5 +259,5 @@ class PersistentPhysicsPool:
                     except BrokenPipeError:
                         pass
             if remaining:
-                time.sleep(0.025)
+                time.sleep(0.006 if self.workers > 4 else 0.025)
         return result

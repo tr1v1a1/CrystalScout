@@ -1,5 +1,11 @@
 """Geometry and resource limits for variable-cell relaxation."""
 
+
+# ===========================================================
+#                           Imports
+# ===========================================================
+from __future__ import annotations
+
 import math
 from contextlib import contextmanager
 from unittest.mock import patch
@@ -10,17 +16,27 @@ from ase.data import atomic_numbers, covalent_radii
 from .memory_guard import ResourceStop, memory_sample
 
 
+# ===========================================================
+#                          Quarantine
+# ===========================================================
 class Quarantine(ResourceStop):
+    """标记需要隔离的结构。"""
     def __init__(self, reason):
+        """Initialize Quarantine state and dependencies."""
         super().__init__(reason)
         self.reason = reason
 
 
+# ===========================================================
+#              Infrastructure and Geometry Checks
+# ===========================================================
 class InfrastructureError(BaseException):
+    """区分执行环境故障与结构本身的失败。"""
     pass
 
 
 def geometry(cell):
+    """在邻居搜索的内存限制内估计最小间距和图规模。"""
     radii = np.asarray(
         [
             max(covalent_radii[atomic_numbers[e.symbol]] for e in site.species)
@@ -54,6 +70,7 @@ def geometry(cell):
 
 @contextmanager
 def guard(policy, trace):
+    """检查弛豫过程的资源限制。"""
     if not 0 < policy["soft_bytes"] < policy["hard_bytes"]:
         raise ValueError("Soft memory limit must be below hard limit")
     from chgnet.graph import CrystalGraphConverter
@@ -61,6 +78,7 @@ def guard(policy, trace):
     original = CrystalGraphConverter.forward
 
     def forward(self, cell, *args, **kwargs):
+        """转发受保护的模型调用。"""
         m = memory_sample()
         if max(m.values()) >= policy["soft_bytes"]:
             raise Quarantine("memory")

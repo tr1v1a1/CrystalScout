@@ -1,5 +1,11 @@
 """Warm scientific models, immutable V5 geometry capture and both terminal cell conventions."""
 
+
+# ===========================================================
+#                           Imports
+# ===========================================================
+from __future__ import annotations
+
 import fcntl
 import math
 import os
@@ -8,29 +14,37 @@ import signal
 import sys
 import time
 import traceback
-from contextlib import ExitStack, redirect_stderr, redirect_stdout
+from contextlib import ExitStack, nullcontext, redirect_stderr, redirect_stdout
 from pathlib import Path
 from unittest.mock import patch
+
+from pymatgen.core import Structure
 
 from arch_v2.assets import EVALUATOR, PPD, auxiliary
 from arch_v2.phase_domain import restricted
 from compute_device import compute_device
-from pymatgen.core import Structure
 from structure_utils import structure_digest
 
 from . import assets
 from .assets import digest, read, save
+from .memory_guard import peak_rss_bytes
 from .relaxation_guard import InfrastructureError, Quarantine, guard
 
 
+# ===========================================================
+#            Screening Deadlines and Classification
+# ===========================================================
 class OfficialDeadline(BaseException):
+    """标记正式评估超过时间限制。"""
     pass
 
 
 def classify_screen(energy, prediction):
+    """对预筛结果分类。"""
     if not math.isfinite(energy):
         raise ValueError("Nonfinite hull energy")
     row = dict(static_hull_eV_per_atom=energy)
+    # 先按静态凸包能截断，再检查拓扑预测，避免将缺失预测误判为平庸态。
     if energy > 0.2:
         return dict(row, status="reject_static_energy")
     if not prediction or prediction.get("status") != "ok":
@@ -46,10 +60,16 @@ def classify_screen(energy, prediction):
     )
 
 
+# ===========================================================
+#                      Physics Evaluation
+# ===========================================================
 class Science:
+    """管理工作进程复用的物理评估资源。"""
     def __init__(self, reference, stack):
-        import aligned_score_worker
+        """Initialize Science state and dependencies."""
         import torch
+
+        import aligned_score_worker
         from physical_eval import load_model
 
         torch.set_num_threads(1)
@@ -63,10 +83,15 @@ class Science:
             raise ValueError("Phase domain does not match policy")
         self.device = compute_device()
         self.generation, _ = load_model(self.device)
+        from .stage_a import fast
+
+        if "speed" in fast.flags():
+            torch.set_num_threads(1)
         sys.path.insert(0, str(EVALUATOR))
         from utils import StructureEvaluator, stability_calculator
 
         def phase(path):
+            """查询指定组成的相图数据。"""
             if Path(path).resolve() != PPD.resolve():
                 raise ValueError("V5 requested another phase artifact")
             return self.phase
@@ -76,14 +101,18 @@ class Science:
                 mlip="chgnet", ppd_path=str(PPD), device=self.device
             )
         self.oracle = self.evaluator.oracle
-        training, self.references = aligned_score_worker.external_reference(reference)
+        training, self.references = (
+            aligned_score_worker.external_reference(reference)
+            if reference is not None
+            else ([], {})
+        )
         self.evaluator.training_structures = training
         self.evaluator.training_formulas = {
             formula: [cell for _, cell in rows]
             for formula, rows in self.references.items()
         }
         self.nref = len(training)
-        self.ref_sha = digest(reference)
+        self.ref_sha = digest(reference) if reference is not None else None
         xb = assets.official_xbert()
         device = torch.device(self.device)
         model = xb._load_model(assets.WEIGHTS, device)
@@ -93,11 +122,46 @@ class Science:
             patch.object(xb, "XBERTFeaturizer", return_value=featurizer)
         )
 
+    def evaluate_search(self, cell, observer):
+        """执行搜索阶段的物理评估。"""
+        if self.reference is None:
+            # The aggregate evaluator assumes a populated novelty reference. Run its
+            # original stability oracle directly, with identical capture and guards.
+            observer.evaluate([cell])
+            entry = observer.rows[0]
+            entry.update(
+                search_proxy_only=True,
+                official_hit=None,
+                mp_stable=bool(
+                    entry["official_valid"] and entry["official_hull_eV_per_atom"] < 0
+                ),
+            )
+            return entry, dict(search_proxy_only=True, mp_stable=entry["mp_stable"])
+        results = self.evaluator.evaluate([cell], calculate_stability=True)
+        entry = observer.rows[0]
+        entry["official_hit"] = (
+            bool(
+                self.evaluator.calculate_sun([cell], observer.evaluations)[
+                    "both_novel_count"
+                ]
+            )
+            if entry["official_valid"]
+            else None
+        )
+        if (
+            int(entry["official_hit"] is True)
+            != results["novelty"]["sun_both_novel_count"]
+        ):
+            raise ValueError("Single-candidate V5 novelty mismatch")
+        return entry, results
+
     def score(self, dest, payload, row):
+        """计算候选结构的评估结果。"""
+        from utils.stability_calculator import StabilityCalculator
+
         from aligned_capture import CapturedOracle, native
         from aligned_quality import validate_final
         from aligned_xbert import bind_predictions
-        from utils.stability_calculator import StabilityCalculator
 
         from .terminal import dual_cells
 
@@ -134,9 +198,11 @@ class Science:
         timed = False
 
         def alarm(*args):
+            """在收到超时信号时结束当前评估。"""
             raise OfficialDeadline()
 
         def deadline(instance, func, seconds, *args, **kwargs):
+            """为本次评估设置并恢复超时保护。"""
             nonlocal timed
             start = time.monotonic()
             previous = signal.signal(signal.SIGALRM, alarm)
@@ -165,29 +231,14 @@ class Science:
             ), patch.object(
                 self.evaluator, "oracle", observer
             ):
-                results = self.evaluator.evaluate([cell], calculate_stability=True)
-                entry = observer.rows[0]
-                entry["official_hit"] = (
-                    bool(
-                        self.evaluator.calculate_sun([cell], observer.evaluations)[
-                            "both_novel_count"
-                        ]
-                    )
-                    if entry["official_valid"]
-                    else None
-                )
-                if (
-                    int(entry["official_hit"] is True)
-                    != results["novelty"]["sun_both_novel_count"]
-                ):
-                    raise ValueError("Single-candidate V5 novelty mismatch")
+                entry, results = self.evaluate_search(cell, observer)
                 save(trial / "results.json", native(results))
                 validate_final(
                     entry,
                     self.oracle.stability_calculator.chgnet,
-                    self.references,
+                    self.references if self.reference is not None else None,
                     trial / "captured" / cid,
-                    self.reference.name,
+                    self.reference.name if self.reference is not None else "mp-blind",
                     self.nref,
                 )
                 if entry.get("science"):
@@ -217,7 +268,9 @@ class Science:
                 status = (
                     "official_invalid"
                     if not entry["official_valid"]
-                    else "pass" if entry["official_hit"] else "physical_miss"
+                    else "pass"
+                    if entry.get("mp_stable", entry["official_hit"])
+                    else "physical_miss"
                 )
                 if entry["official_valid"] and (
                     not entry.get("dual")
@@ -232,7 +285,9 @@ class Science:
                         relaxation_inputs=1,
                         auxiliary_relaxations=0,
                         reference=dict(
-                            file=self.reference.name,
+                            file=self.reference.name
+                            if self.reference is not None
+                            else "mp-blind",
                             rows=self.nref,
                             sha256=self.ref_sha,
                         ),
@@ -263,6 +318,7 @@ class Science:
         return out
 
     def candidate(self, data, retry):
+        """构造单个候选结构的评估结果。"""
         from physical_eval import safe_relax
 
         row = data["row"]
@@ -290,7 +346,23 @@ class Science:
                     ),
                 )
                 try:
-                    relaxed, res = safe_relax(self.generation, cell, 40, 0.05)
+                    from arch_v2.stage_a.oral_a import active_flags, relax_candidate_vc
+
+                    if "p1" in active_flags():
+                        # 正式名额记账后执行变胞生成弛豫，未收敛或爆胞时三级回退至固定晶格
+                        storage = nullcontext()
+                        if data.get("offload_generation"):
+                            from .runtime.memory_retry import saved_tensors
+
+                            storage = saved_tensors(folder)
+                        with storage:
+                            relaxed, res = relax_candidate_vc(
+                                self.generation,
+                                cell,
+                                prescale=float(row.get("prescale", 1.0)),
+                            )
+                    else:
+                        relaxed, res = safe_relax(self.generation, cell, 40, 0.05)
                 except (ValueError, RuntimeError, FloatingPointError) as exc:
                     res = dict(
                         converged=False,
@@ -321,10 +393,18 @@ class Science:
             return row
 
 
+# ===========================================================
+#                   Command Line Entry Point
+# ===========================================================
 def main():
-    folder, reference = map(Path, sys.argv[1:])
+    """解析命令行选项并启动对应任务。"""
+    folder, reference, *options = sys.argv[1:]
+    if options not in ([], ["--no-gap-model"]):
+        raise ValueError("Unexpected physics worker options")
+    no_gap_model = True
+    folder = Path(folder)
     with ExitStack() as stack:
-        science = Science(reference, stack)
+        science = Science(None if reference == "--mp-blind" else Path(reference), stack)
         save(
             folder / "ready.json",
             dict(
@@ -332,6 +412,7 @@ def main():
                 cpu_threads=1,
                 phase_sha256=science.phase_sha,
                 reference_rows=science.nref,
+                no_gap_model=no_gap_model,
             ),
         )
         for line in sys.stdin:
@@ -341,11 +422,11 @@ def main():
                 from .stage_a.screen import screen
 
                 data = (
-                    screen(science, req["value"], task)
+                    screen(science, req["value"], task, no_gap_model=no_gap_model)
                     if req["kind"] == "screen"
                     else science.candidate(req["value"], req["retry"])
                 )
-                reply = dict(value=data)
+                reply = dict(value=data, peak_rss_bytes=peak_rss_bytes())
             except (OSError, InfrastructureError) as exc:
                 reply = dict(infrastructure_fault=type(exc).__name__)
                 traceback.print_exc()

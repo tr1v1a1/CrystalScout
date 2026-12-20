@@ -1,19 +1,34 @@
 """Local CPU evaluation safeguards. A resource stop has no scientific label."""
 
+
+# ===========================================================
+#                           Imports
+# ===========================================================
+from __future__ import annotations
+
 import ctypes
 import os
 import resource
 import sys
 
 
+# ===========================================================
+#                        Resource Stop
+# ===========================================================
 class ResourceStop(BaseException):
     """Bypass official evaluators that catch Exception and return an invalid label."""
 
 
+def peak_rss_bytes():
+    """Lifetime high-water mark, shared by admission and process rotation."""
+    peak = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
+    return peak if sys.platform == "darwin" else peak * 1024
+
+
 def memory_sample():
-    sample = {"peak_rss_bytes": resource.getrusage(resource.RUSAGE_SELF).ru_maxrss}
+    """采集进程内存使用量。"""
+    sample = {"peak_rss_bytes": peak_rss_bytes()}
     if sys.platform != "darwin":
-        sample["peak_rss_bytes"] *= 1024
         return sample
     buf = ctypes.create_string_buffer(1024)
     if ctypes.CDLL("/usr/lib/libproc.dylib").proc_pid_rusage(os.getpid(), 2, buf) != 0:

@@ -1,5 +1,11 @@
 """物理工具：CHGNet 能量、力和弛豫。"""
 
+
+# ===========================================================
+#                           Imports
+# ===========================================================
+from __future__ import annotations
+
 import importlib.metadata
 import json
 import time
@@ -15,14 +21,22 @@ from ase.optimize import FIRE
 from chgnet.model import CHGNet
 from chgnet.model.dynamics import CHGNetCalculator
 from pymatgen.io.ase import AseAtomsAdaptor
+
 from structure_utils import fingerprint
 
+
+# ===========================================================
+#                 Configuration and Constants
+# ===========================================================
 CHECKPOINT = (
     Path(chgnet.__file__).resolve().parent
     / "pretrained/0.3.0/chgnet_0.3.0_e29f68s314m37.pth.tar"
 )
 
 
+# ===========================================================
+#                          Load Model
+# ===========================================================
 def load_model(device="cpu"):
     """加载随包权重。显式要求 CUDA 时核对设备并禁止 CPU 回退。"""
     torch.set_num_threads(2)
@@ -53,6 +67,7 @@ def load_model(device="cpu"):
 
 
 def _check_model(model):
+    """检查模型是否满足评估要求。"""
     if model.version != "0.3.0" or not model.is_intensive:
         raise ValueError("This evaluator requires intensive CHGNet 0.3.0 energies")
     if model.training:
@@ -62,6 +77,7 @@ def _check_model(model):
 
 
 def _finite_array(value, shape, name):
+    """检查数组中的非有限值。"""
     array = np.asarray(value, dtype=float)
     if array.shape != shape or not np.isfinite(array).all():
         raise ValueError(
@@ -221,6 +237,9 @@ def relax(model, structure, steps=40, fmax=0.05, *, cell_stress_GPa=None):
 _FORCE_DISAGREEMENT = "FIRE convergence disagrees with independently recomputed forces"
 
 
+# ===========================================================
+#                   Bounded FIRE Relaxation
+# ===========================================================
 def _bounded_fire(model, structure, steps, fmax, cell_stress_GPa):
     """Last local pass after three verified force disagreements. Keep the frozen FIRE trajectory format."""
     _check_model(model)
@@ -238,6 +257,7 @@ def _bounded_fire(model, structure, steps, fmax, cell_stress_GPa):
     trace = []
 
     def record():
+        """记录当前原子构型的力等物理量。"""
         forces = _finite_array(atoms.get_forces(), (len(atoms), 3), "trajectory forces")
         xyz = _finite_array(
             atoms.get_positions(), (len(atoms), 3), "trajectory positions"
