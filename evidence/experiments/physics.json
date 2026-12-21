@@ -1,0 +1,82 @@
+{
+  "official": {
+    "healthy": 1000,
+    "raw": 1018,
+    "formal": 1018,
+    "Y_S": 866,
+    "Y_T": 832,
+    "TSM": 415,
+    "TI_or_TCI": 417,
+    "Y_T_invest": 438,
+    "dual_TI_invest": 187,
+    "wall_seconds": 6487.579743862152,
+    "seconds_per_healthy": 6.4875797438621525,
+    "calls": 41,
+    "tokens": 351966
+  },
+  "dual_view": {
+    "agree": 965,
+    "total": 1000,
+    "rate": 0.965
+  },
+  "final_filling": {
+    "passed": 776,
+    "failed": 224
+  },
+  "no_gap_model": true,
+  "electronic_subtiers_on_strict_joint_low_moment": {
+    "even_broad_balance_only": 161,
+    "even_unbalanced": 470,
+    "odd_filling": 94,
+    "even_common_balance": 18
+  },
+  "release_eligible": true,
+  "pressures": {
+    "unshifted": {
+      "offset_eV_atom": 0.0,
+      "joint_low": {
+        "structures": 743,
+        "formulas": 743,
+        "frameworks": 262
+      },
+      "dense": {
+        "structures": 735,
+        "formulas": 735,
+        "frameworks": 261
+      },
+      "no_core_pair": {
+        "structures": 632,
+        "formulas": 632,
+        "frameworks": 250
+      },
+      "no_restored_orbit": {
+        "structures": 546,
+        "formulas": 546,
+        "frameworks": 233
+      }
+    },
+    "development": {
+      "offset_eV_atom": 0.024511461050183314,
+      "joint_low": {
+        "structures": 414,
+        "formulas": 414,
+        "frameworks": 175
+      },
+      "dense": {
+        "structures": 407,
+        "formulas": 407,
+        "frameworks": 173
+      },
+      "no_core_pair": {
+        "structures": 349,
+        "formulas": 349,
+        "frameworks": 161
+      },
+      "no_restored_orbit": {
+        "structures": 311,
+        "formulas": 311,
+        "frameworks": 151
+      }
+    }
+  }
+}

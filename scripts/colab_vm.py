@@ -200,6 +200,9 @@ def collect(job):
 #                      Script Entry Point
 # ===========================================================
 if __name__ == "__main__":
+    if sys.argv[1:] in (["--help"], ["-h"]):
+        print(__doc__)
+        raise SystemExit(0)
     job = prepare()
     # Only fetch the large compressed diagram from its verified public source.
     # The host can supply the cached copy if that source is unavailable.

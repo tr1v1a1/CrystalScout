@@ -10,11 +10,11 @@ from collections import Counter
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from time import monotonic
-from unittest import TestCase
 from unittest.mock import patch
 
 from pymatgen.core import Lattice, Structure
 
+import _runtime as _runtime
 from arch_v2.assets import save
 from arch_v2.compiler_agent import sandbox
 from arch_v2.lazy_matcher import LazyMenuAndBucketMatcher
@@ -26,6 +26,7 @@ from arch_v2.physics.crystal_primitives import public_row
 from arch_v2.physics.edit_geometry import resolve, view
 from arch_v2.stage_a.batch_gates import BatchGates
 from arch_v2.stage_a.framework_plan import Reservations, geometry_key
+from offline_tier import OfflineTierCase
 from test_macroreact import atlas_fixture
 
 
@@ -60,7 +61,7 @@ def fixture():
 # ===========================================================
 #                        Pushdown Tests
 # ===========================================================
-class PushdownTests(TestCase):
+class PushdownTests(OfflineTierCase):
     """Exercise pushdown tests behavior in isolation."""
     def test_zero_false_rejections(self):
         """Check zero false rejections."""
@@ -269,7 +270,13 @@ class PushdownTests(TestCase):
         if paths.data_file("development.json").is_file():
             self.assertEqual(len(ids), 1550)
         k = ids[0]
-        with TemporaryDirectory() as tmp:
+        with (
+            TemporaryDirectory() as tmp,
+            patch.object(ranking.assets, "XB", Path(tmp)),
+            patch.object(ranking.assets, "WEIGHTS", Path(tmp) / "model.pth"),
+        ):
+            ranking.assets.WEIGHTS.write_bytes(b"weights")
+            (Path(tmp) / "xbert_topology_screen.py").write_text("# fixture")
             file = Path(tmp) / "rank.json"
             save(
                 file,
@@ -282,6 +289,10 @@ class PushdownTests(TestCase):
             self.assertEqual(lib.select(dict(unknown_only=True)), unknown)
             self.assertEqual(old, lib.tags)
             self.assertFalse(lib.positive(k))
+            ranking.assets.WEIGHTS.write_bytes(b"changed")
+            self.assertEqual(ranking.load(lib, file)["loaded"], 0)
+            ranking.assets.WEIGHTS.write_bytes(b"weights")
+            self.assertEqual(ranking.load(lib, file)["loaded"], 1)
             lib.rows[k]["structure"]["sites"][0]["abc"][0] += 0.01
             self.assertEqual(ranking.load(lib, file)["loaded"], 0)
 

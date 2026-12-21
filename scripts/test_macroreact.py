@@ -11,11 +11,11 @@ import tempfile
 from collections import Counter
 from pathlib import Path
 from types import SimpleNamespace
-from unittest import TestCase
 from unittest.mock import patch
 
 from pymatgen.core import Lattice, Structure
 
+import _runtime as _runtime
 from arch_v2.assets import read, save
 from arch_v2.compiler_agent.protocol import RESERVE, body_size
 from arch_v2.lazy_matcher import LazyMenuAndBucketMatcher
@@ -28,6 +28,7 @@ from arch_v2.macroreact.planner import Planner, needs_decision, prefix, tools
 from arch_v2.macroreact.recipe import Recipe, RecipeCache, compile_recipe, expand, page
 from arch_v2.physics.edit_geometry import editing_copy, groups_for, view
 from arch_v2.stage_a.common import DATA
+from offline_tier import OfflineTierCase
 
 
 # ===========================================================
@@ -59,12 +60,10 @@ def atlas_fixture():
             e_hull_distance=0,
             formula="CaBi",
             prototype="bcc",
-            gap_pbe=0.0,
         )
         for k in range(100)
     }
     lib._atlas = library.blake2b(b"fixture")
-    lib.gaps = {k: int(k) % 2 for k in lib.rows}
     lib.tags = {}
     lib.pools = {}
     lib.ranking = {}
@@ -75,7 +74,7 @@ def atlas_fixture():
 # ===========================================================
 #                         Macro Tests
 # ===========================================================
-class MacroTests(TestCase):
+class MacroTests(OfflineTierCase):
     """Exercise macro tests behavior in isolation."""
     def test_local_index_reuse_and_invalidation(self):
         """Check local index reuse and invalidation."""

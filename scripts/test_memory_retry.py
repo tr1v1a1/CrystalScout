@@ -12,6 +12,7 @@ from tempfile import TemporaryDirectory
 from types import SimpleNamespace
 from unittest.mock import patch
 
+import _runtime as _runtime
 from arch_v2.assets import read, save
 from arch_v2.runtime.memory_retry import recover_memory, saved_tensors
 from structure_utils import structure_digest

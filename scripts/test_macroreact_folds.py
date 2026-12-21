@@ -11,24 +11,26 @@ import os
 from copy import deepcopy
 from pathlib import Path
 from tempfile import TemporaryDirectory
-from unittest import TestCase
 from unittest.mock import patch
 
 from pymatgen.core import Lattice, Structure
 
+import _runtime as _runtime
 import audit_macroreact_folds as audit
 import macroreact_folds as folds
-from arch_v2.macroreact import campaign
+from arch_v2.macroreact import campaign, library, paths
+from offline_tier import OfflineTierCase
 
 
 # ===========================================================
 #                     Isolated Folds Tests
 # ===========================================================
-class IsolatedFolds(TestCase):
+class IsolatedFolds(OfflineTierCase):
     """Exercise isolated folds behavior in isolation."""
     @classmethod
     def setUpClass(cls):
         """准备同组用例共享的测试数据。"""
+        super().setUpClass()
         # Synthetic families with the same population, unique-family count and coverage.
         sizes = [1] * 422 + [8] * 109 + [9] * 65
         ids = tuple(f"r{i:04d}" for i in range(sum(sizes)))
@@ -39,7 +41,7 @@ class IsolatedFolds(TestCase):
                 strict=True,
             )
         )
-        strata = {k: (i < 335, i < 399, i < 195) for i, k in enumerate(ids)}
+        strata = {k: (i < 399, i < 195) for i, k in enumerate(ids)}
         held = {f"h{i}" for i in range(813)}
         cls.inputs = (ids, families, strata, held)
         cls.parts = folds.partition(ids, families, strata)
@@ -104,16 +106,50 @@ class IsolatedFolds(TestCase):
             with self.assertRaises(ValueError):
                 campaign.run_campaign(None, profile, fold=fold, **opts)
 
-    def test_existing_later_fold_prevents_first_launch(self):
-        """Check existing later fold prevents first launch."""
+    def test_library_split_and_existing_run_guard(self):
+        """Build and reopen a real, label-free Library before freezing and auditing."""
         root = Path(self.enterContext(TemporaryDirectory()))
+        self.enterContext(patch.dict(os.environ))
+        for attr in ("DATA_DIR", "CACHE_DIR"):
+            self.enterContext(patch.object(paths, attr, root))
+        seeds = json.loads((library.DATA / "seeds.json").read_text())["seeds"]
+        keys = [r["id"] for r in seeds[:399]] + [f"r{i}" for i in range(399, 2320)]
+        ids, families, strata, _ = self.inputs
+        rows, representatives, clusters = {}, {}, {}
+        for i, k in enumerate(keys):
+            volume = 42 if i >= len(ids) else 32 if strata[ids[i]][1] else 20
+            cell = Structure(Lattice.cubic(volume ** (1 / 3)), ["Ca"], [[0, 0, 0]])
+            rows[k] = dict(
+                mbid=k, n=1, chemsys="Ca", structure=cell.as_dict(),
+                volume_per_atom=volume, periodic_rank=3, is_centrosymmetric=True,
+                heavy_soc_count=0, has_tm_corner_sharing_triangles=False,
+            )
+            group = families[ids[i]] if i < len(ids) else i
+            clusters[k] = representatives.setdefault(group, k)
+        (root / "development.json").write_text(json.dumps(rows))
+        (root / "proxy.json").write_text("{}")
+        (root / "anonymous.json").write_text('{"rows": []}')
+        (root / "phases.jsonl").touch()
+        # Supply synthetic symmetry and family assignments only during cache creation.
+        with (
+            patch.object(library, "groups_for", return_value=([(0,)], library.TOLERANCES[0], 221)),
+            patch.object(library.IndexedTracker, "primitive", return_value=None),
+            patch.object(library.IndexedTracker, "lookup", side_effect=lambda k, *a, **kw: clusters[k]),
+        ):
+            lib = campaign.open_library(prepare=True)
+        self.assertIsInstance(lib, library.Library)
+        self.assertFalse(lib.index_info["hit"])
+        actual = folds.inputs()
+        self.assertEqual(actual[2], {k: (i < 399, i < 195) for i, k in enumerate(keys[:1879])})
+        parts = folds.partition(*actual[:3])
+        doc = folds.manifest("revision", *actual, parts)
+        self.assertEqual(audit.split_check(doc)["union"], 1879)
         split = root / "splits.json"
-        folds.write_new(split, self.doc)
+        folds.write_new(split, doc)
         (root / "fold_2").mkdir()
         with (
             patch.object(folds, "BASE", root),
             patch.object(folds, "SPLIT", split),
-            patch.object(folds, "inputs", return_value=self.inputs),
             patch.object(folds, "revision", return_value="revision"),
             patch.object(folds.subprocess, "Popen", side_effect=AssertionError),
         ):

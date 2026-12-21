@@ -19,6 +19,7 @@ from unittest.mock import Mock, patch
 
 from pymatgen.core import Lattice, Structure
 
+import _runtime as _runtime
 from arch_v2 import ballots
 from arch_v2.assets import read, save
 from arch_v2.compiler_agent import sandbox
@@ -207,7 +208,6 @@ class Contracts(TestCase):
                     ordinary=True,
                     invest=False,
                     final_sha256=cid,
-                    gapped_prob=0.1,
                     mp_Ed=-0.01,
                 )
             )

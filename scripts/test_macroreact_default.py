@@ -19,6 +19,7 @@ from unittest.mock import patch
 
 from pymatgen.core import Lattice, Structure
 
+import _runtime as _runtime
 from arch_v2 import broad_menu, operators
 from arch_v2.assets import read, save
 from arch_v2.macroreact import (
@@ -128,7 +129,6 @@ class LibraryTests(TestCase):
             heavy_soc_count=2,
             has_tm_corner_sharing_triangles=False,
             e_hull_distance=0.01,
-            gap_pbe=0.0,
         )
         save(self.root / "development.json", dict(example=row))
         save(self.root / "anonymous.json", dict(rows=[]))

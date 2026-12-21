@@ -12,6 +12,7 @@ from unittest.mock import patch
 
 from pymatgen.core import Lattice, Structure
 
+import _runtime as _runtime
 from arch_v2 import broad_menu, operators
 from arch_v2.physics.edit_geometry import check_edit, editing_copy, groups_for, view
 from arch_v2.stage_a.framework_plan import IndexedTracker, Reservations, geometry_key

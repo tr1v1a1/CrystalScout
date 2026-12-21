@@ -6,20 +6,21 @@
 # ===========================================================
 from __future__ import annotations
 
-import unittest
 from collections import Counter
 from tempfile import TemporaryDirectory
 
 from pymatgen.core import Lattice, Structure
 
+import _runtime as _runtime
 from arch_v2 import toolkit
 from arch_v2.lazy_matcher import LazyMenuAndBucketMatcher
+from offline_tier import OfflineTierCase
 
 
 # ===========================================================
 #                     Stage A Tool Checks
 # ===========================================================
-class StageATools(unittest.TestCase):
+class StageATools(OfflineTierCase):
     """Exercise stage atools behavior in isolation."""
     def setUp(self):
         """为当前用例准备独立的测试环境。"""

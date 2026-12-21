@@ -19,6 +19,7 @@ from unittest.mock import Mock, patch
 
 from pymatgen.core import Lattice, Structure
 
+import _runtime as _runtime
 from arch_v2 import campaign_state
 from arch_v2.assets import read, save
 from arch_v2.compiler_agent.protocol import RESERVE, compact

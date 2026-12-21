@@ -1,4 +1,4 @@
-"""Check the frozen offline folds, match their saved finals and print one JSON report.
+"""Check the published fold table or match saved finals with --records.
 
 Run from the repository root with .venv/bin/python -B scripts/audit_macroreact_folds.py.
 No inference, screening, or relaxation is performed.
@@ -10,6 +10,7 @@ No inference, screening, or relaxation is performed.
 # ===========================================================
 from __future__ import annotations
 
+import argparse
 import json
 import math
 import statistics
@@ -20,9 +21,10 @@ from pathlib import Path
 
 from pymatgen.core import Structure
 
+import _runtime as _runtime
 from arch_v2.assets import RULES, read
 from arch_v2.stage_a.physical_gates import AnonymousFrameworkTracker
-from macroreact_folds import BASE, NAMES, ROOT, split_check
+from macroreact_folds import BASE, NAMES, ROOT, SEEDS, SIZES, split_check
 from structure_utils import make_matcher, structure_digest
 
 
@@ -513,10 +515,48 @@ def describe(values):
 # ===========================================================
 #                   Command Line Entry Point
 # ===========================================================
+def published_folds():
+    """Recompute the published fold statistics without claiming a receipt audit."""
+    source = (ROOT / "SEARCH.md").read_text(encoding="utf-8")
+    folds = []
+    for line in source.splitlines():
+        cells = [cell.strip() for cell in line.strip("|").split("|")]
+        if len(cells) == 7 and cells[0] in {str(seed) for seed in SEEDS}:
+            seed, roots, n, s, t, i, clusters = map(int, cells)
+            if not (0 < i <= t <= s <= n <= 1000 and 0 < clusters <= n):
+                raise ValueError(f"Inconsistent published counts for seed {seed}")
+            folds.append(dict(seed=seed, roots=roots, N=n, S=s, T=t, I=i, clusters=clusters))
+    if [(r["seed"], r["roots"]) for r in folds] != list(zip(SEEDS, SIZES, strict=True)):
+        raise ValueError("Missing or inconsistent fold sizes in SEARCH.md")
+    held = read(ROOT / "runtime/data/stage_a/settlement_holdout_lineages.json")
+    if len({r["id"] for r in held}) != 813:
+        raise ValueError("Unexpected holdout count")
+    stats = {}
+    for name in ("N", "S", "T"):
+        values = [r["N"] if name == "N" else 100 * r[name] / r["N"] for r in folds]
+        unit = ".1f" if name == "N" else ".2f"
+        suffix = "" if name == "N" else "%"
+        summary = " ± ".join(
+            format(fn(values), unit) + suffix for fn in (statistics.mean, statistics.stdev)
+        )
+        if summary not in source:
+            raise ValueError(f"Published {name} summary differs from the fold table")
+        stats[name] = summary
+    return dict(scope="published_fold_counts", receipts_checked=False, folds=folds, stats=stats)
+
+
 def main():
     """解析命令行选项并启动对应任务。"""
     if not __debug__ or ROOT != Path.cwd():
         raise RuntimeError("Run from the repository root with assertions enabled")
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--records", action="store_true", help="Require complete run records.")
+    args = parser.parse_args()
+    if not args.records and not BASE.exists():
+        print(json.dumps(published_folds(), ensure_ascii=False))
+        return
+    if not (BASE / "splits.json").is_file():
+        parser.error("Missing splits.json. Freeze and run all three folds first.")
     doc = read(BASE / "splits.json")
     isolation = split_check(doc)
     data, items = [], []
@@ -559,6 +599,8 @@ def main():
     print(
         json.dumps(
             dict(
+                scope="run_records",
+                receipts_checked=True,
                 revision=doc["revision"],
                 isolation=isolation,
                 folds=data,

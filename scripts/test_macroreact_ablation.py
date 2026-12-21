@@ -11,17 +11,18 @@ import random
 from collections import Counter
 from pathlib import Path
 from types import SimpleNamespace
-from unittest import TestCase
 from unittest.mock import patch
 
 from pymatgen.core import Lattice, Structure
 
+import _runtime as _runtime
 from arch_v2 import menus
 from arch_v2.lazy_matcher import LazyMenuAndBucketMatcher
 from arch_v2.macroreact import campaign, frontier, recipe
 from arch_v2.stage_a import fast, oral_a
 from audit_macroreact_ablation import cumulative, retention
 from macroreact_ablation import BASE, EXTRA, REPEATS, launch_env, preflight
+from offline_tier import OfflineTierCase
 
 
 # ===========================================================
@@ -57,7 +58,6 @@ def menu(n):
             odd_primitive=False,
             static_hull_eV_per_atom=-0.05 + i * 0.002,
             static_energy_per_atom=-4,
-            gapped_prob=0.1,
             valence_balanced=False,
         )
     return raw, scores
@@ -66,7 +66,7 @@ def menu(n):
 # ===========================================================
 #                        Controls Tests
 # ===========================================================
-class Controls(TestCase):
+class Controls(OfflineTierCase):
     """Exercise controls behavior in isolation."""
     def setUp(self):
         """为当前用例准备独立的测试环境。"""

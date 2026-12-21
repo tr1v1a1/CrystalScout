@@ -1,9 +1,6 @@
 {
-  "_comment": "结构规则：编辑范围、元素白名单、几何检查和去重容差。",
-  "seed_file": "../data/seeds.json",
-  "operations": ["substitute", "strain", "displace"],
-  "strain_max": 0.03,
-  "displacement_max_A": 0.05,
+  "_comment": "substitutions 仅供 profile.describe 默认画像使用。运行时按 element_tiers.get_tier 动态确定 62 元素域与替位表。limits 记录原胞编辑的基础限制，全库体积和扩胞另按对应算子检查。",
+  "seed_file": "../data/stage_a/seeds.json",
   "substitutions": {
     "Li": ["Na", "K"], "Na": ["Li", "K"], "K": ["Li", "Na"],
     "Mg": ["Ca", "Sr"], "Ca": ["Mg", "Sr"], "Sr": ["Ca", "Ba"], "Ba": ["Ca", "Sr"],
@@ -15,8 +12,7 @@
     "Zn": ["Cd"], "Cd": ["Zn"]
   },
   "limits": {
-    "max_atoms": 8,
-    "allowed_elements": ["Li", "Na", "K", "Mg", "Ca", "Sr", "Ba", "Al", "Ga", "In", "Si", "Ge", "Sn", "P", "As", "Sb", "O", "S", "Se", "Te", "F", "Cl", "Br", "I", "Zn", "Cd"],
+    "max_atoms": 32,
     "min_volume_per_atom": 5.0,
     "max_volume_per_atom": 30.0,
     "min_distance_A": 1.4

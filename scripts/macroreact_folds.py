@@ -8,6 +8,7 @@ then use run to launch the three offline campaigns once, in order.
 # ===========================================================
 from __future__ import annotations
 
+import argparse
 import json
 import os
 import subprocess
@@ -17,17 +18,17 @@ from collections import Counter, defaultdict
 from itertools import combinations
 from pathlib import Path
 
+from _runtime import ROOT
+
 
 # ===========================================================
 #                 Configuration and Constants
 # ===========================================================
-ROOT = Path(__file__).resolve().parents[1]
 BASE = ROOT / "runs/macroreact_1000_3fold"
 SPLIT = BASE / "splits.json"
 SEEDS = (101, 202, 303)
 NAMES = tuple(f"fold_{i}" for i in range(3))
 SIZES = (627, 626, 626)
-sys.path.insert(0, str(ROOT / "runtime/src"))
 
 
 # ===========================================================
@@ -138,7 +139,7 @@ def partition(ids, families, strata):
 
 
 def inputs():
-    """收集实验输入。"""
+    """按母体来源和体积分层，不读取模型分数或带隙标签。"""
     from arch_v2.assets import read
     from arch_v2.macroreact.campaign import open_library
     from arch_v2.stage_a.common import DATA
@@ -158,7 +159,7 @@ def inputs():
         "Unexpected inputs",
     )
     strata = {
-        k: (lib.gaps[k] >= 0.5, k in lib.rep7, lib.rows[k]["volume_per_atom"] > 30)
+        k: (k in lib.rep7, lib.rows[k]["volume_per_atom"] > 30)
         for k in ids
     }
     return ids, families, strata, held
@@ -190,7 +191,7 @@ def manifest(rev, ids, families, strata, held, parts):
         revision=rev,
         split_rng=list(SEEDS),
         framework_cap=FRAMEWORK_CAP,
-        strata=["gap_ge_0.5", "old_400", "volume_gt_30"],
+        strata=["old_400", "volume_gt_30"],
         holdout=len(held),
         pair_overlap=overlaps,
         union=len(set.union(*parts)),
@@ -201,7 +202,7 @@ def manifest(rev, ids, families, strata, held, parts):
     for name, seed, size, part in zip(NAMES, SEEDS, SIZES, parts, strict=True):
         clusters = len({families[k] for k in part})
         check(len(part) == size and clusters >= 280 and not part & held, "Bad fold")
-        gap, old, large = (sum(strata[k][i] for k in part) for i in range(3))
+        old, large = (sum(strata[k][i] for k in part) for i in range(2))
         item = dict(
             name=name,
             seed=seed,
@@ -210,16 +211,13 @@ def manifest(rev, ids, families, strata, held, parts):
             old=old,
             new=len(part) - old,
             large=large,
-            gapped=gap,
             holdout_overlap=len(part & held),
             joint=Counter(
                 "".join(str(int(x)) for x in strata[k]) for k in sorted(part)
             ),
         )
         check(old == 133 and large == 65, "Bad old or large stratum")
-        counts.append(
-            (Counter(families[k] for k in part), item["joint"], Counter(gapped=gap))
-        )
+        counts.append((Counter(families[k] for k in part), item["joint"]))
         item.update(root_ids=sorted(part))
         doc["folds"][name] = item
     check(
@@ -315,15 +313,13 @@ def one(name):
 #                      Script Entry Point
 # ===========================================================
 if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("mode", choices=("freeze", "run", *NAMES))
+    mode = parser.parse_args().mode
     check(ROOT == Path.cwd(), "Run from repository root")
-    if len(sys.argv) != 2:
-        raise SystemExit("Use freeze or run")
-    mode = sys.argv[1]
     if mode == "freeze":
         freeze()
     elif mode == "run":
         run()
-    elif mode in NAMES:
-        one(mode)
     else:
-        raise SystemExit("Use freeze or run")
+        one(mode)

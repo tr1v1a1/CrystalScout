@@ -15,6 +15,7 @@ from unittest.mock import patch
 
 from pymatgen.core import Lattice, Structure
 
+import _runtime as _runtime
 from arch_v2 import ballots
 from arch_v2.assets import read, save
 from arch_v2.stage_a import fast
@@ -32,7 +33,6 @@ def pair(symbol, energy=-0.03, prob=0.97):
         MP_Ed_eV=energy,
         nontrivial_probability=prob,
         valence_balanced=True,
-        gapped_prob=0.7,
         max_site_muB=0.01,
         xbert_class="TI_or_TCI",
     )

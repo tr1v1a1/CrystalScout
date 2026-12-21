@@ -14,10 +14,21 @@ clear_api_credentials() {
 # ===========================================================
 #              Evaluation & Runtime Configuration
 # ===========================================================
+select_python() {
+  if [[ -n "${PYTHON_BIN:-}" ]]; then
+    python_bin="$PYTHON_BIN"
+  elif [[ -x "$root/.venv/bin/python" ]]; then
+    python_bin="$root/.venv/bin/python"
+  else
+    python_bin=python3
+  fi
+}
+
 setup_environment() {
   cd -- "$root"
-  bash scripts/setup_env.sh
-  .venv/bin/python -B scripts/setup_resources.py --download
+  bash scripts/setup_env.sh "$@"
+  select_python
+  "$python_bin" -B scripts/setup_resources.py --download
   COMPUTE_BACKEND=local LOCAL_PYTHON="$root/.venv/bin/python" RESOURCE_DIR="$root/runtime/resources" \
     exec bash generate.sh --check-env
 }
@@ -27,6 +38,10 @@ setup_environment() {
 #             Path Resolution & Credential Loading
 # ===========================================================
 root="$(cd -- "$(dirname -- "${BASH_SOURCE[0]:-${0:-generate.sh}}")" && pwd -P)"
+if [[ "${PYTHON_BIN:-}" == */* && "$PYTHON_BIN" != /* ]]; then
+  export PYTHON_BIN="$PWD/$PYTHON_BIN"
+fi
+select_python
 # API setup may need the environment for --from-env. Live runners load their own settings.
 case "${1:-}" in
   --DEVICE|--device|--setup-device|--device-setup|--DEVICE-setup|--setup|--setup-resources|--verify)
@@ -42,7 +57,7 @@ option() {
 }
 
 show_help() {
-  printf '%s\n' 'Usage: bash generate.sh MODE [options]' '' 'Search materials'
+  printf '%s\n' 'CrystalScout' 'Usage: bash generate.sh MODE [options]' '' 'Search materials'
   option '--prepare [--ranked]' 'Prepare the development library. Use --check for read-only checks.'
   option '--search' 'Search without a language model. Default output is 150 structures.'
   option '  --target-exports 150|1000' 'Set the target. Use --run-dir DIR to select the output folder.'
@@ -52,14 +67,14 @@ show_help() {
   option '  --decision-tools' 'Use with --goal TEXT. Add --panel-pilot for the 400-parent panel.'
   option '--smoke-test [--run-dir DIR]' 'Test real physics on two crystals without API calls.'
   option '--evaluate [FILE]' 'Re-score structures (default input.json). Optional --reference FILE.'
-  option '--verify' 'Verify the archived delivery locally.'
+  option '--verify' 'Verify the MP blind benchmark offline.'
   printf '\n%s\n' 'Configure and check'
   option '--DEVICE setup' 'Configure compute (default Colab CPU). --test checks access without a VM.'
   option '--API setup [--effort LEVEL]' 'Configure the model. --test sends a potentially billable request.'
   option '' 'Omit effort by default or use none, minimal, low, medium, high or xhigh.'
   option '  Setup options' '--show, --test, --from-env, --clear or --help for either setup command.'
   option '--check-env' 'Verify the scientific environment on the selected backend.'
-  option '--setup' 'Install locally and download scientific resources.'
+  option '--setup [--cuda]' 'Install locally (Linux defaults to CPU) and download resources.'
   option '--setup-resources' 'Download scientific resources only.'
   printf '\n%s\n' 'Seed-based generation'
   option '--run' 'Generate 1,000 by default. Only the llm selector uses API access.'
@@ -94,19 +109,20 @@ esac
 case "${1:-}" in
   --setup-device|--device-setup|--DEVICE-setup)
     shift
-    exec python3 -B "$root/scripts/setup_device.py" "$@" ;;
+    exec "$python_bin" -B "$root/scripts/setup_device.py" "$@" ;;
   --setup-api|--api-setup|--API-setup)
     shift
-    exec python3 -B "$root/scripts/setup_api.py" "$@" ;;
+    exec "$python_bin" -B "$root/scripts/setup_api.py" "$@" ;;
   --setup)
-    [[ $# -eq 1 ]] || exit 2
-    setup_environment ;;
+    shift
+    [[ $# -eq 0 || ( $# -eq 1 && "${1:-}" == --cuda ) ]] || exit 2
+    setup_environment "$@" ;;
   --setup-resources)
     [[ $# -eq 1 ]] || exit 2
-    exec "${PYTHON_BIN:-python3}" -B "$root/scripts/setup_resources.py" --download ;;
+    exec "$python_bin" -B "$root/scripts/setup_resources.py" --download ;;
   --verify)
     [[ $# -eq 1 ]] || { echo 'Use --verify alone.' >&2; exit 2; }
-    exec python3 -I -B "$root/scripts/portable.py" --verify ;;
+    exec "$python_bin" -I -B "$root/scripts/portable.py" --verify ;;
   *)
-    exec python3 -B "$root/scripts/portable.py" "$@" ;;
+    exec "$python_bin" -B "$root/scripts/portable.py" "$@" ;;
 esac

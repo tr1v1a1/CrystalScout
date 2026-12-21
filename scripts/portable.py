@@ -7,7 +7,6 @@
 from __future__ import annotations
 
 import argparse
-import hashlib
 import json
 import os
 import re
@@ -57,23 +56,6 @@ sys.path.insert(0, str(SCRIPTS))
 def read_json(path: Path):
     """Read UTF-8 JSON file."""
     return json.loads(path.read_text(encoding="utf-8"))
-
-
-def file_sha256(path: Path) -> str:
-    """Compute raw-byte SHA-256 hex digest (compatible with Python 3.9+)."""
-    with path.open("rb") as stream:
-        if hasattr(hashlib, "file_digest"):
-            return hashlib.file_digest(stream, "sha256").hexdigest()
-        h = hashlib.sha256()
-        for chunk in iter(lambda: stream.read(1 << 20), b""):
-            h.update(chunk)
-        return h.hexdigest()
-
-
-def canonical_structure_sha256(cell: dict) -> str:
-    """Compute canonical JSON SHA-256 matching structure_utils.structure_digest."""
-    encoded = json.dumps(cell, sort_keys=True, allow_nan=False).encode("utf-8")
-    return hashlib.sha256(encoded).hexdigest()
 
 
 # ===========================================================
@@ -196,10 +178,10 @@ def search(argv, *, prepare=False):
 def main() -> None:
     """解析命令行选项并启动对应任务。"""
     args = sys.argv[1:]
+    if args in (["-h"], ["--help"]):
+        print("Use bash generate.sh --help for supported modes. Use --verify for offline checks.")
+        return
     if args == ["--verify"]:
-        campaign = read_json(ROOT / "evidence/manifest.json")["primary_campaign"]
-        if campaign != "rep10_ext_medium_1000":
-            raise ValueError("Unsupported release manifest")
         from verify_stage_a import verify_stage_a
         verify_stage_a(ROOT, BRAND_PATTERN)
         return

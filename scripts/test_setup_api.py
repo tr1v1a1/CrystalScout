@@ -21,6 +21,7 @@ from tempfile import TemporaryDirectory
 from types import SimpleNamespace
 from unittest.mock import patch
 
+import _runtime as _runtime
 import portable
 import setup_api as api
 from arch_v2 import ballots

@@ -10,22 +10,23 @@ import os
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from types import SimpleNamespace
-from unittest import TestCase
 from unittest.mock import Mock, patch
 
 from pymatgen.core import Lattice, Structure
 
+import _runtime as _runtime
 from arch_v2.assets import read, save
 from arch_v2.macroreact.mp_search import MPFormulas
 from arch_v2.stage_a import fast, gap_head, oral_a, runner, screen, settlement
 from arch_v2.worker_pool import PersistentPhysicsPool
+from offline_tier import OfflineTierCase
 from structure_utils import structure_digest
 
 
 # ===========================================================
 #                      No Gap Model Tests
 # ===========================================================
-class NoGapModel(TestCase):
+class NoGapModel(OfflineTierCase):
     """Exercise no gap model behavior in isolation."""
     def setUp(self):
         """为当前用例准备独立的测试环境。"""
@@ -151,6 +152,7 @@ class NoGapModel(TestCase):
         save(ref, [self.cell.as_dict()])
         run = self.root / "run"
         with (
+            patch.object(runner, "resource_root", return_value=self.root),
             patch("arch_v2.generation_loop.PersistentPhysicsPool") as pool,
             patch("arch_v2.stage_a.batch_control.run_batch", return_value=False) as batch,
             patch("arch_v2.stage_a.intake.reference_scope", side_effect=AssertionError),

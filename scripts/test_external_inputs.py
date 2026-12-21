@@ -8,13 +8,13 @@ from __future__ import annotations
 
 import csv
 import json
-import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
 from pymatgen.core import Lattice, Structure
 
+import _runtime as _runtime
 from arch_v2 import campaign_state
 from arch_v2.assets import read
 from arch_v2.generation_loop import run_delivery
@@ -24,12 +24,13 @@ from arch_v2.stage_a.common import DATA
 from arch_v2.stage_a.intake import load_external_seeds, reference_scope
 from arch_v2.stage_a.oral_a import prioritize_unoccupied_framework_seeds
 from arch_v2.stage_a.runner import export_input
+from offline_tier import OfflineTierCase
 
 
 # ===========================================================
 #                    External Inputs Tests
 # ===========================================================
-class ExternalInputs(unittest.TestCase):
+class ExternalInputs(OfflineTierCase):
     """Exercise external inputs behavior in isolation."""
     def setUp(self):
         """为当前用例准备独立的测试环境。"""
@@ -111,6 +112,9 @@ class ExternalInputs(unittest.TestCase):
 
     def test_reference_counts_rows_and_reduced_formulas(self):
         """Check reference counts rows and reduced formulas."""
+        reference = self.folder / "default.csv"
+        reference.write_text("structure\n")
+        self.enterContext(patch("arch_v2.stage_a.intake.CSV", reference))
         path = self.write_json("reference.json", [self.raw, self.raw])
         self.assertEqual(reference_scope(path), ({"NaCl"}, 2))
         with self.assertRaisesRegex(ValueError, "Empty reference dataset"):
@@ -182,6 +186,7 @@ class ExternalInputs(unittest.TestCase):
         reference = self.write_json("reference.json", [self.raw])
         panels = []
         with (
+            patch.object(runner, "resource_root", return_value=self.folder),
             patch("arch_v2.generation_loop.PersistentPhysicsPool"),
             patch(
                 "arch_v2.stage_a.batch_control.run_batch", return_value=False

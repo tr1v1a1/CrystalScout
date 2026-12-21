@@ -19,6 +19,7 @@ from unittest.mock import Mock, patch
 
 from pymatgen.core import Lattice, Structure
 
+import _runtime as _runtime
 from arch_v2 import campaign_state
 from arch_v2.assets import read, save
 from arch_v2.compiler_agent import sandbox
@@ -41,6 +42,7 @@ from arch_v2.stage_a import oral_a
 from arch_v2.stage_a.batch_gates import BatchGates
 from arch_v2.stage_a.framework_plan import Reservations
 from arch_v2.stage_a.physical_gates import DynamicJointHull
+from offline_tier import OfflineTierCase
 from structure_utils import structure_digest
 
 
@@ -91,7 +93,7 @@ class WaveLedger(TestCase):
 # ===========================================================
 #                       Decisions Tests
 # ===========================================================
-class Decisions(TestCase):
+class Decisions(OfflineTierCase):
     """Exercise decisions behavior in isolation."""
     def setUp(self):
         """为当前用例准备独立的测试环境。"""
@@ -108,7 +110,6 @@ class Decisions(TestCase):
                 private_id=dict(
                     mbid="private_id",
                     structure=root.as_dict(),
-                    gap_pbe=0.81,
                     e_hull_distance=-22,
                     topology="private_label",
                 )
@@ -668,10 +669,9 @@ class Decisions(TestCase):
             report = self.invoke("configure_strategy", preset=mode, reason="paired test")
             self.assertNotIn("gap_proxy", report)
             candidates = []
-            for c, e, g in ((cell(), -0.02, 0.1), (other, -0.01, 0.95)):
+            for c, e in ((cell(), -0.02), (other, -0.01)):
                 score = dict(
                     live_joint_Ed_eV=e,
-                    gapped_prob=g,
                     nontrivial_probability=0.92,
                     xbert_class="TI_or_TCI",
                 )

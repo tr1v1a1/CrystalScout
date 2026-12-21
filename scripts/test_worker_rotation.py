@@ -12,6 +12,7 @@ from tempfile import TemporaryDirectory
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
+import _runtime as _runtime
 from arch_v2 import memory_guard
 from arch_v2.assets import read, save
 from arch_v2.worker_pool import PersistentPhysicsPool, worker_limit

@@ -15,6 +15,7 @@ from threading import Barrier
 from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
 
+import _runtime as _runtime
 from arch_v2 import ballots, menus
 from arch_v2.macroreact import planner
 

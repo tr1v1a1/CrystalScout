@@ -1,6 +1,6 @@
-"""Audit the six offline campaigns. Read saved structures and receipts only.
+"""Check six published dispatch series or audit saved runs with --records.
 
-Use the same --reference as the launcher. JSON on stdout includes exact
+For saved runs use the same --reference as the launcher. The report includes
 cumulative curves indexed from zero on both export and dispatch axes.
 """
 
@@ -19,6 +19,7 @@ from pathlib import Path
 
 from pymatgen.core import Structure
 
+import _runtime as _runtime
 from arch_v2.macroreact import paths
 from arch_v2.macroreact.campaign import ABLATIONS, open_library
 from arch_v2.physics.edit_geometry import dataset
@@ -290,13 +291,49 @@ def verify_arm(arm, folder, roots, union, *, reused=False):
 # ===========================================================
 #                   Command Line Entry Point
 # ===========================================================
+def published_controls():
+    """Check all saved dispatch strings and the detailed full-library control."""
+    text = (ROOT / "data/stage_v2.js").read_text(encoding="utf-8")
+
+    def array(key):
+        """Read one JSON array without executing JavaScript."""
+        return json.JSONDecoder().raw_decode(text.split("    " + key + ": ", 1)[1])[0]
+
+    fields = array("fields")
+    rows = [dict(zip(fields, row, strict=True)) for row in array("rows")]
+    totals = {}
+    for name, dispatch in zip(ABLATIONS, array("dispatch"), strict=True):
+        flags = Counter(dispatch)
+        if len(dispatch) - flags["-"] != 1000 or flags.keys() - set("-NSTI"):
+            raise ValueError(f"Invalid dispatch flags for {name}")
+        totals[name] = dict(
+            F=len(dispatch), N=len(dispatch) - flags["-"],
+            S=flags["S"] + flags["T"] + flags["I"], T=flags["T"] + flags["I"], I=flags["I"],
+        )
+        if name == "full":
+            exports = [(f"D{i:06d}", flag) for i, flag in enumerate(dispatch, 1) if flag != "-"]
+            for (cid, flag), row in zip(exports, rows, strict=True):
+                expected = (cid, flag in "STI", flag in "TI", flag == "I")
+                if (row["id"], row["ordinary"], row["strict"], row["invest"]) != expected:
+                    raise ValueError(f"Dispatch and saved outcome differ for {cid}")
+    if len(rows) != 1000 or len({r["framework"] for r in rows}) != 361:
+        raise ValueError("Incomplete full-library control")
+    return dict(scope="published_dispatch_counts", receipts_checked=False, arms=totals)
+
+
 def main():
     """解析命令行选项并启动对应任务。"""
     if not __debug__ or ROOT != Path.cwd():
         raise RuntimeError("Run in the repository root with assertions enabled")
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--records", action="store_true", help="Require complete run records.")
     parser.add_argument("--reference", type=Path)
     args = parser.parse_args()
+    if not args.records and args.reference is None and not BASE.exists():
+        print(json.dumps(published_controls()))
+        return
+    if not (BASE / "preflight.json").is_file():
+        parser.error("Missing preflight.json. Prepare, probe and run the controls first.")
     probe = verified_probes(ABLATIONS, args.reference)
     # The control launcher prepares its own indexes, separate from production.
     paths.CACHE_DIR = BASE / "cache" / "all"

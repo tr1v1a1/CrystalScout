@@ -636,4 +636,7 @@ def run(argv):
 #                      Script Entry Point
 # ===========================================================
 if __name__ == "__main__":
+    if sys.argv[1:] in (["--help"], ["-h"]):
+        print(__doc__)
+        raise SystemExit(0)
     run(sys.argv[1:])

@@ -1,26 +1,45 @@
+"""核验存档结构与评估回执的一致性。"""
+
+
+# ===========================================================
+#                           Imports
+# ===========================================================
+from __future__ import annotations
+
 import math
 import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import Mock
 
+from pymatgen.core import Structure
+
+import _runtime as _runtime
 from aligned_capture import CapturedOracle
 from aligned_score_worker import run_score
 from arch_v2.assets import digest as file_digest
 from arch_v2.campaign_state import checked_intake
 from arch_v2.stage_a.common import DATA
-from pymatgen.core import Structure
 from structure_utils import fingerprint, read_json, structure_digest, write_json
 
 
+# ===========================================================
+#               Stored Coordinate Perturbations
+# ===========================================================
 def shift_stored_xyz(raw):
+    """平移存档的原子坐标以检查一致性。"""
     # Fractional coordinates and lattice still reconstruct exactly the same cell.
     native = Structure.from_dict(raw)[6].coords[1]
     raw["sites"][6]["xyz"][1] = math.nextafter(native, math.inf)
 
 
+# ===========================================================
+#               Stored Structure Receipts Tests
+# ===========================================================
 class StoredStructureReceipts(unittest.TestCase):
+    """Exercise stored structure receipts behavior in isolation."""
     def test_intake_checks_the_stored_dictionary(self):
+        """Check intake checks the stored dictionary."""
         source = DATA / "rep7_seeds.csv"
         doc = read_json(DATA / "seeds.json")
         doc["contract"]["reference_sha256"] = file_digest(source)
@@ -41,6 +60,7 @@ class StoredStructureReceipts(unittest.TestCase):
                 checked_intake(folder, source, source)
 
     def test_capture_keeps_receipt_and_detects_mutated_input(self):
+        """Check capture keeps receipt and detects mutated input."""
         seeds = read_json(DATA / "seeds.json")["seeds"]
         raw = next(s["structure"] for s in seeds if s["id"] == "mb-mp-gap-080198")
         shift_stored_xyz(raw)
