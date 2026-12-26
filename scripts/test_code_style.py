@@ -48,10 +48,11 @@ def tracked_paths():
 
 
 def handwritten(path):
-    """Select Python, shell and the two hand-written report assets."""
+    """Select Python, shell, report code and the supplemental data header."""
     return path.suffix in {".py", ".sh"} or path.relative_to(ROOT).as_posix() in {
         "assets/blind.js",
         "assets/blind.css",
+        "data/blind-data.js",
     }
 
 
