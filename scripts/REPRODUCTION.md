@@ -2,17 +2,32 @@
 
 以下研究脚本在调用端直接计算，不使用统一入口的计算配置。重任务请在 Colab 算力实例内执行，并在结束前回收产物。用户搜索见[使用指南](../SEARCH.md)。
 
+## 只读核验随包结果
+
+在仓库根目录运行以下命令。两个审计脚本需要安装项目 Python 依赖，无需设置 `PYTHONPATH`，也不需要下载权重、相图或开发包。若使用外部环境，将 `.venv/bin/python` 换成对应解释器。
+
+```bash
+.venv/bin/python -B scripts/audit_macroreact_folds.py
+.venv/bin/python -B scripts/audit_macroreact_ablation.py
+.venv/bin/python -B scripts/macroreact_folds.py --help
+.venv/bin/python -B scripts/macroreact_ablation.py --help
+```
+
+新克隆没有原始运行目录。三折审计从 [逐折表](../SEARCH.md#已记录的实验结果) 复算三折均值和样本标准差，并核对留出母体数。消融审计从 [全库数据](../data/stage_v2.js) 统计六组派工、导出和各档命中，逐条比对默认组的 1,000 个终态标记。输出的 `scope` 分别为 `published_fold_counts` 和 `published_dispatch_counts`，`receipts_checked` 为 `false`。这些检查不能证明逐条运行记录或跨折去重结果。
+
+若对应运行目录已存在，审计会检查原始记录，资料不全时直接报错。要强制检查完整记录，请使用下文的 `--records`。千条 MP 盲评有独立的交付数据，用 `bash generate.sh --verify` 核验。
+
 ## 三折母体隔离验证
 
-需使用跟踪文件干净的同一 Git 提交、可用热索引和完整开发包。以下命令从仓库根目录依次执行。若使用外部环境，将 `.venv/bin/python` 换成对应解释器。
+需使用跟踪文件干净的同一 Git 提交、可用热索引和完整开发包。以下命令将在本机冻结新划分并启动计算。
 
 ```bash
 .venv/bin/python -B scripts/macroreact_folds.py freeze
 .venv/bin/python -B scripts/macroreact_folds.py run
-.venv/bin/python -B scripts/audit_macroreact_folds.py
+.venv/bin/python -B scripts/audit_macroreact_folds.py --records
 ```
 
-1. `freeze` 将 1,879 个可编辑母体按 ID 切为 627 / 626 / 626，平衡骨架、带隙分层、旧种子及体积区间。划分保存在 `runs/macroreact_1000_3fold/splits.json`，已存在的实验目录会阻止重建。
+1. `freeze` 将 1,879 个可编辑母体按 ID 切为 627 / 626 / 626，平衡匿名骨架、是否来自原 400 个种子及每原子体积是否超过 30 Å³。当前划分不读取带隙或模型分数。历史实验有额外的带隙分层，因此重新冻结不保证逐折 ID 与历史记录相同。划分保存在 `runs/macroreact_1000_3fold/splits.json`，已存在的实验目录会阻止重建。
 2. `run` 会启动三次完整的千条预算计算。各折以 101、202、303 为种子，在独立进程中依次运行，互不传递候选或配额。启动前校验划分和版本，已存在的运行会被拒绝。
 3. 审计脚本只读运行记录，在标准输出打印 JSON。保留原运行路径并启用 Python 断言。脚本核对派工、逐条终态、双视角标签、计费、配额和时间，再按相同匹配容差计算跨折重合。母体 ID 互斥，骨架和生成的终态仍可重合。
 
@@ -24,7 +39,7 @@
 .venv/bin/python -B scripts/macroreact_ablation.py prepare
 .venv/bin/python -B scripts/macroreact_ablation.py probe
 .venv/bin/python -B scripts/macroreact_ablation.py run
-.venv/bin/python -B scripts/audit_macroreact_ablation.py
+.venv/bin/python -B scripts/audit_macroreact_ablation.py --records
 ```
 
 1. `prepare` 分别准备现版及旧物理配置的索引。两种配置使用相同母体，允许的替位邻接表不同。

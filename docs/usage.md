@@ -1,4 +1,4 @@
-# 运行指南
+# CrystalScout 运行指南
 
 以下命令从仓库根目录执行。完整命令列表见 `bash generate.sh --help`。核验已发布的结构与计数只需运行 `bash generate.sh --verify`。
 
@@ -6,11 +6,12 @@
 
 | 任务 | 命令 | 数据和费用 |
 |---|---|---|
-| 核对交付 | `--verify` | 仅读本地归档 |
-| 测试物理链路 | `--smoke-test` | 自带种子，目标 2 条，无模型调用 |
+| 核对千条 MP 盲评 | `--verify` | 仅读本地交付数据 |
+| 测试物理计算 | `--smoke-test` | 自带种子，实际弛豫和终评 2 个结构，不调用语言模型 |
 | 准备全库 | `--prepare` | 另需 4 个开发文件，建索引。加 `--check` 只检查 |
 | 全库搜索 | `--search` | 1,879 个可编辑母体，默认目标 150 条，不调用语言模型 |
-| 按目标搜索 | `--search --goal "终态必须含 Bi"` | 独立的 160 次派工预算，默认复用已验证配方，显式 `--live` 才允许付费 |
+| 按目标搜索 | `--search --goal "终态必须含 Bi"` | 默认全库目标模式最多派工 160 次。复用已验证配方，显式 `--live` 才允许付费调用 |
+| 固定面板 | `--search --r4-panel 1000` | 固定双路由使用预选母体。显式 `--live` 才允许模型复核高能尾部 |
 | 从种子生成 | `--run`、`--resume DIR` | 默认 400 个种子，可替换种子和参考库，默认用付费模型排序，也可选择本地排序。续跑也可用于试跑，不能用于全库搜索 |
 | 重新计分 | `--evaluate [FILE]` | 已有坐标，重新弛豫、算凸包及分类，无需开发包 |
 
@@ -55,7 +56,7 @@ bash generate.sh --verify
 COMPUTE_BACKEND=colab bash generate.sh --check-env
 bash generate.sh --smoke-test --run-dir runs/crystal-smoke
 bash generate.sh --evaluate runs/crystal-smoke/input.json
-# 只对已有的 v1.0 运行目录使用
+# 仅对已建立的生成运行目录续跑
 bash generate.sh --resume runs/crystal-smoke
 ```
 
@@ -74,22 +75,23 @@ bash generate.sh --DEVICE setup --backend colab --runtime cpu --fallback none --
 脚本通过 CLI 分块上传工作区中已纳入 Git 的运行时代码、固定数据、必要脚本及所选外部输入。若本机有完整资源，先按原清单核验再上传其中 20 个文件。约 210 MiB 的相图优先由实例从公开源下载，失败时改由本机上传已核验的副本。无本机资源时由实例下载全部资源。可先用 `python3 scripts/setup_resources.py --link-from /path/to/resources` 复用已有目录，或设置 `RESOURCE_DIR`。实例使用 uv 创建 Python 3.12 环境，根据实际设备选择 CPU 版 PyTorch 或使用 `uv pip install --torch-backend auto` 安装适配驱动的版本，CUDA 路径先执行一次显存分配检查，再验证 21 个文件和 CHGNet 权重。每次释放后不保留实例环境。全量相图重评需要较多内存，有相应权限时可设 `COLAB_RUNTIME=cpu-high-mem` 申请高内存 CPU 实例。
 
 - **数据与权限**　离线搜索指不调用语言模型，仍需联网传输和准备实例。只使用允许上传的输入。全库任务上传所需开发文件与 `SEARCH_CACHE_DIR` 中的索引、排序和配方，完成后同步缓存。恢复任务会重新上传指定运行目录和合同中的输入，请保留原路径并使用专用目录。不会打包仓库的 `.git`、`.venv`、`.device.env` 或 `.api.env`。LLM 选号、对应续跑以及显式 `--live` 需要将三个 API 设置单独传给临时实例，读入后删除临时文件。它们可能产生服务费用。
-- **输出**　默认写入 `runs/topo-<随机编号>/`，生成和全库搜索也可指定新的 `--run-dir`。重评保留内部 `evaluation_*/` 目录及原有报告格式。每次任务的 `runs/colab/<会话名>/` 保存 CLI 日志、任务日志、`runtime.json` 与总耗时。成功下载后先校验压缩包，再发布运行目录。续跑时原目录留在日志目录的 `previous/`。原始归档保持不变。
+- **输出**　默认写入 `runs/topo-<随机编号>/`，生成和全库搜索也可指定新的 `--run-dir`。重评保留内部 `evaluation_*/` 目录及原有报告格式。每次任务的 `runs/colab/<会话名>/` 保存 CLI 日志、任务日志、`runtime.json` 与总耗时。成功下载后先校验压缩包，再发布运行目录。续跑时原目录留在日志目录的 `previous/`。
 - **异常处理**　计算返回非零时也尝试回收日志和已有检查点。每次申请使用独立的临时 `--config`。退出时按名执行 `stop -s <会话名>`，并通过服务端 `sessions` 复查该名称和实例端点均已消失，其他作业可继续运行。若宿主机被强制关机、进程被强杀或网络中断，可能无法收回最新结果或确认释放。恢复连接后检查 `colab sessions`，临时配置丢失时，核对本次 `colab.log` 中的实例端点，确认归属后仅按该端点停止并复查。
 - **本地轻量操作**　已有本地科学环境时可用 `COMPUTE_BACKEND=local LOCAL_PYTHON=/path/to/python bash generate.sh --check-env` 检查本机安装，也可这样查询 `--search --goal "$goal" --inspect`。当前服务器的重计算统一走 Colab。直接调用研究用的消融与分折脚本仍在调用端执行，只在算力实例中运行。
 
 ## 本地安装科学环境与资源
 
-`bash generate.sh --setup` 创建或复用仓库内的 `.venv`，安装依赖，从三个无需密钥的公开源下载科学资源，并检查安装。资源包括公开 V5 评估代码 `matllmsearch_evaluator`、拓扑分类代码 `xbert_topology_screening`、上游参考库、MP 相图与模型权重。脚本按[资源清单](../runtime/resources/manifest.json)核对 21 个文件的 SHA-256，跳过已匹配的文件。
+`bash generate.sh --setup` 创建或复用仓库内的 `.venv`，安装依赖，从三个无需密钥的公开源下载科学资源，并检查安装。资源包括公开 V5 评估代码 `matllmsearch_evaluator`、拓扑分类代码 `xbert_topology_screening`、上游参考库、MP 相图与模型权重。脚本按[资源清单](../runtime/resources/manifest.json)核对 21 个上游文件的完整性，跳过已匹配的文件。
 
-- **解释器选择**：推荐 Python 3.11 或 3.12。已安装 `uv` 时，若系统 `python3` 为 3.11 或 3.12，安装脚本优先使用它，否则由 `uv` 选择 3.12。可用 `PYTHON_BIN` 显式指定安装用的解释器。
-- **安装排错**：无 `uv` 时需已有 Python 3.11 或更高版本及 `venv`。Linux 缺少 `venv` 时，可安装对应版本的 `python3-venv` 或使用 `uv`。若安装失败后留下 Python 3.13 的 `.venv`，先将其移至备份目录，再用推荐版本重跑安装。
-- **已有科学环境**：可用 `bash generate.sh --setup-resources` 单独补齐资源。运行时用 `LOCAL_PYTHON` 指定 Python 可执行文件的绝对路径，用 `RESOURCE_DIR` 指向已安装且哈希匹配的资源目录。用 `bash generate.sh --check-env` 检查依赖、设备与资源。
-- **本地设备选择**：科学计算默认使用可用的 CUDA，macOS 或无 CUDA 时使用 CPU。可用 `DEVICE=cpu` 或 `DEVICE=cuda` 显式选择。GPU 模式需安装驱动及支持该设备的 PyTorch。
+- **解释器选择**　`generate.sh` 依次选用显式指定的 `PYTHON_BIN`、仓库内可执行的 `.venv/bin/python` 和 `python3`。建议使用 Python 3.11 或 3.12。首次创建环境时，若未显式指定版本且系统解释器不匹配，安装脚本可用 `uv` 选择 3.12。
+- **PyTorch 安装**　Linux 新环境默认从 PyTorch 官方 CPU 源安装。需要 CUDA 12.8 时运行 `bash generate.sh --setup --cuda`。也可设置 `TORCH_INDEX_URL` 选择其他 PyTorch 轮子源，该变量优先于 `--cuda`。macOS 默认使用标准软件源。只安装依赖时运行 `bash scripts/setup_env.sh`，同样支持上述选项。
+- **安装排错**　无 `uv` 时需已有 Python 3.11 或更高版本及 `venv`。Linux 缺少 `venv` 时，可安装对应版本的 `python3-venv` 或使用 `uv`。若安装失败后留下 Python 3.13 的 `.venv`，先将其移至备份目录，再用推荐版本重跑安装。
+- **已有科学环境**　可用 `bash generate.sh --setup-resources` 单独补齐资源。运行时用 `LOCAL_PYTHON` 指定 Python 可执行文件的绝对路径，用 `RESOURCE_DIR` 指向已安装且通过校验的资源目录。用 `bash generate.sh --check-env` 检查依赖、设备与资源。
+- **本地设备选择**　科学计算默认使用可用的 CUDA，macOS 或无 CUDA 时使用 CPU。可用 `DEVICE=cpu` 或 `DEVICE=cuda` 显式选择。GPU 模式需安装驱动及支持该设备的 PyTorch。
 
 ## 全库搜索与开放目标
 
-无参数运行 `bash generate.sh` 只显示帮助。`bash generate.sh --verify` 离线核对 v1.0 的 1,000 个归档结构与 688 / 655 / 287 三项计数。默认全库搜索仅需另备 [`development.json`](../SEARCH.md)。显式使用历史排序时才需要准备完整开发包及索引。
+无参数运行 `bash generate.sh` 只显示帮助。`bash generate.sh --verify` 离线核对千条 MP 盲评的 866 / 832 / 438 三项计数。默认全库搜索仅需另备 [`development.json`](../SEARCH.md)。显式使用历史排序时才需要准备完整开发包及索引。
 
 ```sh
 export DEVELOPMENT_DIR="$HOME/crystal-data/development"
@@ -106,9 +108,9 @@ bash generate.sh --search --target-exports 150 --run-dir runs/library-150
 bash generate.sh --search --target-exports 1000 --run-dir runs/library-1000
 ```
 
-[全库六组消融](../SEARCH.md#全库千条受控消融)交叉比较混合编辑与单点替位、开启与关闭拓扑预筛，另设随机挑选和旧物理配置两组对照。文档列出首波验证、单独补跑和六组合并审计的命令。
+[全库六组消融](../SEARCH.md#全库千条受控消融)交叉比较混合编辑与单点替位、开启与关闭拓扑预筛，另设随机挑选和早期物理配置两组对照。文档列出首波验证、单独补跑和六组合并审计的命令。
 
-要按自然语言指定目标，先用 `--inspect` 查开局配方。命中后去掉该标志即可离线搜索。若要启用双视角排序，先运行 `bash generate.sh --prepare --ranked`，再为 `--prepare --check` 和所有目标命令加上 `--ranked`。
+按自然语言指定目标时，先用 `--inspect` 检查初始配方的缓存。命中后去掉该选项即可在无语言模型调用的条件下搜索。检查缓存不派工，但仍可能连接所选计算后端。若要启用双视角排序，先运行 `bash generate.sh --prepare --ranked`，再为 `--prepare --check` 和所有目标命令加上 `--ranked`。
 
 ```sh
 goal='从含 Sb 的母体出发，终态必须含 Bi 且中心对称。'
@@ -116,26 +118,44 @@ bash generate.sh --search --goal "$goal" --inspect
 bash generate.sh --search --goal "$goal" --run-dir runs/goal-offline
 ```
 
-没有配方时离线模式会停止。仅在接受在线费用后，配置 HTTPS 服务并显式使用 `--goal "$goal" --live`。需要跳过缓存重新编译时再加 `--refresh`。生成命令中，只有在线目标模式、LLM 选号与对应续跑会读取 `.api.env`。单独的配置命令另见下文。
+缺少有效配方时，未开启在线调用的目标搜索会停止。仅在接受在线费用后，配置 HTTPS 服务并使用 `--goal "$goal" --live`。强制重新编译时加 `--refresh`。生成和搜索命令中，只有在线目标规划、在线固定面板复核、语言模型选择编辑动作及其对应续跑会读取 `.api.env`。配置命令另见下文。
 
-检查运行目录中的 `contract.json`，将 `user_goal` 原文与开局策略和冻结的 `final_goal` 对照。上例中的 Sb 仅约束母体，Bi 和中心对称才是终态要求。在 `finals.json` 查看逐条重判，在 `summary.json` 查看实际导出和命中。详见[三折验证与结果说明](../SEARCH.md)。
+在运行目录的 `contract.json` 中核对 `user_goal` 原文、初始策略与冻结的 `final_goal`。上例中的 Sb 仅约束母体，Bi 和中心对称性才是终态要求。在 `finals.json` 查看逐条重判结果，在 `summary.json` 查看实际导出数和命中数。详见[搜索与终态条件](../SEARCH.md#核对搜索策略与终态条件)。
 
 ### 默认盲评与小面板
 
-默认搜索与 `--mp-blind` 仅用开发包的 `development.json` 重建几何索引，搜索期间屏蔽历史标签及新颖性参考信号。`--goal` 默认支持六个决策工具和同波原胞与扩胞组合派工。`--decision-tools` 保留为显式盲评选项。使用仓库内的 400 个母体时另加 `--panel-pilot`，不需要额外开发文件。该选项限制为两波、每波至多 40 次派工、全程至多 8 次模型请求。各模式的配方缓存隔离，未指定 `--live` 仍为零模型请求。详见[模式、调用参数及统计口径](../SEARCH.md#纯-mp-盲评与决策工具)。
+默认搜索与 `--mp-blind` 仅用开发包的 `development.json` 重建几何索引，搜索期间不访问历史标签和新颖性参考。`--goal` 默认支持六项规划工具及局部替位与扩胞的联合调度，`--decision-tools` 保留为显式选项。对仓库内 400 个预选母体开展小规模目标搜索时加 `--panel-pilot`，无需额外开发文件。该选项限制为两波，每波至多 40 次派工，全程至多 8 次模型请求。各模式的配方缓存独立，未指定 `--live` 时不会调用语言模型。详见[模式与工具参数](../SEARCH.md#纯-mp-盲评与决策工具)。
 
-## v1.0 生成、输出与断点恢复
+### 千条盲评数据与固定面板
 
-安装环境与资源后，`--smoke-test` 使用确定性规则选择动作编号，离线生成并终评两个结构。`--run` 默认用 LLM 选号，需配置下文的 API。请把生成参数写在相应模式之后。
+仅核对公开基线时运行 `bash generate.sh --verify`，无需安装科学资源或配置凭据。用 `python3 -B -m unittest discover -s scripts -p 'test_blind_data.py'` 检查[候选数据](../data/baseline_v3.js)、[末态 CIF](../data/blind_cifs.js)、六条累计曲线、逐席选择和会话用量。
+
+已安装项目 Python 依赖时，用 `python -B -m unittest discover -s scripts -p 'test_*.py'` 运行完整测试。测试使用本地样本，无需额外安装外部相图和权重。[三折与消融核验](../scripts/REPRODUCTION.md#只读核验随包结果)可直接读取公开数据。
+
+[补充测量](../data/blind-data.js)由保存的 V5 结果、逐结构诊断和弛豫末态生成。在具有 pymatgen 的科学环境中运行 `python3 -B scripts/export_report_views.py --output measurements.js` 可另存一份。省略 `--output` 将重写 `data/blind-data.js`。该命令按 6 Å 邻域内的周期镜像建立邻接图，统计连通性与每原子体积，不调用能量模型。连通性只描述这一截断半径下的图，不能直接判定化学键或周期维度。
+
+若持有原始实验记录，可分别传入高能尾部连续会话复核、受控对照与宏观规划的运行目录，另选一个空目录保存导出结果。核对公开基线无需这些目录。
+
+```bash
+python3 scripts/export_blind_report.py --full "$FULL_RUN" --attribution "$CONTROL_RUNS" --astra "$PLANNER_RUN" --output "$EXPORT_DIR"
+```
+
+导出器从六组记录逐行重建曲线，核对输入、弛豫末态、原胞与惯用胞分类和 CIF。有 5 个严格命中的惯用胞非平庸概率与加严筛选表相差小于 10⁻⁷，分类及 0.80 阈值判定均一致。展示值取原胞与惯用胞分类表。
+
+固定双路由混合基线使用 `bash generate.sh --search --r4-panel 1000 --run-dir runs/panel-fixed`。目标也可设为 80 或 200。仅在接受模型费用后另选新目录，显式增加 `--live` 启用高能尾部连续会话复核。`--r4-panel` 与 `--goal`、`--panel-pilot` 互斥。两种配置都执行真实物理计算，结果会受硬件、缓存及在线选择影响。详见[复核范围与预算](../SEARCH.md#固定双路由与高能尾部复核)。
+
+## 生成、输出与断点恢复
+
+`--smoke-test` 使用确定性规则选择动作，实际生成并终评两个结构。`--run` 默认用语言模型选择编辑动作，需配置下文的 API。请把生成参数写在相应模式之后。
 
 ```sh
 bash generate.sh --smoke-test --run-dir runs/crystal-smoke
 bash generate.sh --run --run-dir runs/crystal-live
 ```
 
-`--run-dir` 指定新运行目录，`OUTPUT_DIR` 设置默认父目录。本地模式的新实验默认写入 `runs/stage_a_YYYYmmdd_HHMMSS/input.json`。物理结算完成后，脚本打印坐标文件路径和评估计数。与[归档坐标](../input.json)一样，输出是按生成顺序排列的 JSON 数组，每项采用 `pymatgen.core.structure.Structure.as_dict()` 格式。
+`--run-dir` 指定新运行目录，`OUTPUT_DIR` 设置默认父目录。本地模式的新实验默认写入 `runs/stage_a_YYYYmmdd_HHMMSS/input.json`。物理结算完成后，脚本打印坐标文件路径和评估计数。与[盲评输入](../input.json)一样，输出是按生成顺序排列的 JSON 数组，每项采用 `pymatgen.core.structure.Structure.as_dict()` 格式。
 
-所有 `--run` 和 `--search` 路径均已移除带隙分类器，`--no-gap-model` 仅用于兼容原有命令。续跑只接受记录为 MP 盲评且未用带隙模型的生成断点。以下示例使用本地调度和物理计算，不消耗 LLM Token。Colab 后端仍计算力费用。
+`--run` 和 `--search` 均不使用带隙分类器，`--no-gap-model` 仅用于兼容已有命令。续跑只接受记录为 MP 盲评且未用带隙模型的生成断点。以下示例采用确定性调度，不调用语言模型。若选用 Colab 后端，物理计算仍消耗算力配额。
 
 ```bash
 bash generate.sh --run --selector utility --seed 101 --target-exports 500 --no-gap-model
@@ -143,11 +163,11 @@ bash generate.sh --run --selector utility --seed 101 --target-exports 500 --no-g
 
 可在新建 `--run` 时指定 `--selector llm|utility|random`。默认 `llm` 保持原有请求流程。另两种不读取模型凭据，仍会执行完整物理计算。三者使用相同的可见菜单及派工规则。`utility` 依次取菜单前项，默认菜单在各编辑类型内按效用排序后轮转。`random` 在同一菜单中均匀无放回抽取。一次可派多个动作，后续菜单随物理反馈变化。
 
-`--seed 101` 对母体顺序做可复现的洗牌，随机选号还按种子、批次和决策编号独立抽样。省略时保持原母体顺序，随机选号用种子 0。该参数不控制远端模型采样。`--token-limit N` 可下调原有的 800 万 Token 上限，最少 16,384，包含待结算请求的预留。续跑自动沿用原有选择、种子和预算。
+`--seed 101` 对母体顺序做可复现的洗牌，随机选择动作还按种子、批次和决策编号独立抽样。省略时保持原母体顺序，随机选择动作用种子 0。该参数不控制远端模型采样。`--token-limit N` 可下调原有的 800 万 Token 上限，最少 16,384，包含待结算请求的预留。续跑自动沿用原有选择、种子和预算。
 
 运行中断后，使用原运行目录，例如 `bash generate.sh --resume runs/crystal-live`。程序核对服务配置与输入的一致性，从最后一次已提交的外层批次继续。
 
-## v1.0 参数与外部输入
+## 参数与外部输入
 
 命令行参数优先于对应的环境变量。
 
@@ -183,23 +203,25 @@ bash generate.sh --API setup --test          # 发出一次可能计费的请求
 | `default` | 省略整个 `reasoning` 字段，由服务端决定 |
 | 其余六档，包括 `none` | 发送 `{"reasoning":{"effort":"low"}}` 一类的显式设置，具体支持范围由模型决定 |
 
-本机和 Colab 的在线 `--run`、`--resume`、`--search --goal ... --live` 及配置探测使用同一规则。离线选项不加载 API 配置。断点将服务地址、模型和推理配置一并校验，续跑此前固定为 `medium` 的在线任务时，使用原服务和模型并执行 `REASONING_EFFORT=medium bash generate.sh --resume DIR`。该命令只覆盖本次运行。
+本机和 Colab 的在线 `--run`、`--resume`、`--search --goal ... --live`、`--search --r4-panel 1000 --live` 及配置探测使用同一推理配置规则。离线选项不加载 API 配置。断点将服务地址、模型和推理设置一并校验。续跑此前固定为 `medium` 的在线任务时，使用原服务和模型并执行 `REASONING_EFFORT=medium bash generate.sh --resume DIR`。该命令只覆盖本次运行。
 
-以下动作编号和请求预算适用于 v1.0 生成。配置命令中的 `--test` 会单独发起在线请求。
+目标规划与固定面板复核均使用 Responses 函数调用，前者公开六项工具，后者只接受 `submit_wave_selection`。前者默认最多 12 次请求，固定面板复核的上限为 60 次请求和 90,000 个未缓存输入 token。实际调用取决于可用候选和服务返回的用量。
+
+以下动作编号和请求预算适用于 `--run` 生成模式。配置命令中的 `--test` 会单独发起在线请求。
 
 1. 服务须支持 Bearer 鉴权及 `POST <API_BASE_URL>/responses`。基础地址中省略 `/responses` 后缀。仅提供 `/chat/completions` 的服务无法直接接入。
 2. 正式请求使用严格的 `text.format` / `json_schema`、`store=false` 和 `max_output_tokens=8192`。推理档位按上表处理。
 3. 响应须为 HTTP 200 且 `status="completed"`。`output` 文本须给出合法、不重复的动作编号，返回的模型名须与配置匹配（允许日期后缀）。`usage` 中的 `input_tokens`、`output_tokens` 和 `total_tokens` 须为非负整数，前两项之和须等于第三项。
 4. `bash generate.sh --API setup --test` 发起轻量探测，使用 `max_output_tokens=1024`，跳过 `usage` 加和检查。正式运行按上述完整协议验证响应。
 
-## v1.0 物理边界、预算与并发
+## 物理边界、预算与并发
 
-- **搜索范围**：62 元素域排除 Cr、Mn 及 Ce–Yb 中的 12 种镧系元素。物理预筛、每个匿名骨架最多 5 个结构的限制以及运行预算都会影响产量，小种子集可能达不到目标。若候选全部被物理预筛淘汰，程序以非零状态退出，运行目录的 `result.json` 记录实际生成数和停止原因。
-- **预算与归档耗时**：默认上限为 36,000 秒（10 小时）、900 次排序请求和 800 万 tokens。归档运行使用 8 路并行排序，实际发起 482 次请求、消耗 565,003 tokens，35.3 分钟墙钟时间包含 589.15 秒终评。
-- **物理计算资源**：本地模式搜索期通过 `Popen` 启动 4 个独立常驻物理进程，每个进程各自加载弛豫模型、拓扑模型和参考库。Colab 并发上限取可用 CPU 数与每 5 GiB 一个进程的较小值，至少一个。单进程初始化上限为 180 秒，单个物理任务上限为 150 秒。结算时的末态磁矩复核固定使用 CPU。全量 MP 相图重评建议预留至少 12 GB 可用内存，实际需求取决于参考库与结构规模。
+- **搜索范围**　62 元素域排除 Cr、Mn 及 Ce–Yb 中的 12 种镧系元素。物理预筛、每个匿名骨架最多 5 个结构的限制以及运行预算都会影响产量，小种子集可能达不到目标。若候选全部被物理预筛淘汰，程序以非零状态退出，运行目录的 `result.json` 记录实际生成数和停止原因。
+- **生成预算**　`--run` 默认上限为 36,000 秒（10 小时）、900 次排序请求和 800 万 tokens。
+- **物理计算资源**　本地搜索通过常驻进程池复用弛豫和拓扑模型。`--search` 最多使用 7 个物理进程，种子生成按运行设置请求 4 或 7 个。`MAX_WORKERS` 可下调上限。Colab 另按可用 CPU 与内存限制并发数，每 5 GiB 允许一个进程，至少一个。单进程初始化上限为 180 秒，单个物理任务上限为 150 秒。结算时的末态磁矩复核固定使用 CPU。全量 MP 相图重评建议预留至少 12 GB 可用内存，实际需求取决于参考库与结构规模。
 
 ## 复核候选
 
-`bash generate.sh --evaluate input.json` 对指定坐标重新运行公开 V5 和项目拓扑评估。[V5 原始输出](../evidence/relaxation/results.json)保留上游评估器结果。[逐结构明细](../candidates_summary.csv)可按编号关联[末态 CIF](../evidence/relaxation/final_cifs/)、[原胞与惯用胞分类](../evidence/topology/dual_cells.json)和[逐结构物理检查](../evidence/experiments/rep10_candidate_audit.json)。
+`bash generate.sh --evaluate input.json` 对指定坐标重新运行公开 V5 和项目拓扑评估。[V5 原始输出](../evidence/relaxation/results.json)保留上游评估器结果。[逐结构明细](../candidates_summary.csv)可按编号关联[末态 CIF](../data/blind_cifs.js)、[原胞与惯用胞分类](../evidence/topology/dual_cells.json)和[逐结构物理检查](../evidence/experiments/candidate_audit.json)。
 
-[物理汇总](../evidence/experiments/rep10_physics.json)提供联合凸包、末态低磁矩与能量上移敏感性检查（+24.5 meV/atom）的逐层计数。[方法与计数口径](methods.md)说明筛选阈值、物理解释边界和复算范围。
+[物理汇总](../evidence/experiments/physics.json)提供联合凸包、末态低磁矩与能量上移敏感性检查（+24.51 meV/atom）的逐层计数。[方法与计数口径](methods.md)说明筛选阈值、物理解释边界和复算范围。

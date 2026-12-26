@@ -1,0 +1,105 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="920" height="560" viewBox="0 0 920 560"
+     role="img" aria-labelledby="title desc" lang="zh-CN">
+  <title id="title">CrystalScout 的搜索、物理反馈和冻结后终评</title>
+  <desc id="desc">无标签母体几何进入记忆模块。默认调度器在局部替位和有序扩胞之间分配预算，直接向物理进程池派工，评估结果更新前沿与名额。开放目标模式将已编译配方与谓词约束交给调度器。固定双路由可选用语言模型复核高能尾部。千条导出名单冻结后才接入新颖性参考库，终评结果不返回搜索。</desc>
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="4.8" markerHeight="4.8" orient="auto-start-reverse">
+      <path d="M0 0 10 5 0 10 2.4 5Z" fill="#176b70"/>
+    </marker>
+    <marker id="optional" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="4.8" markerHeight="4.8" orient="auto-start-reverse">
+      <path d="M0 0 10 5 0 10 2.4 5Z" fill="#a35432"/>
+    </marker>
+    <style>
+      text { font-family: "Noto Sans CJK SC", "PingFang SC", "Microsoft YaHei", sans-serif; font-size: 16px; fill: #203950; text-anchor: middle; }
+      .name { font-family: Arial, "Liberation Sans", sans-serif; font-weight: 700; font-size: 19px; }
+      .path { font-family: "Liberation Mono", Consolas, monospace; font-weight: 400; font-size: 12.5px; }
+      .input { fill: #17686d; font-size: 16px; font-weight: 600; }
+      .key { font-size: 13px; fill: #475c6b; }
+      .note { font-size: 14px; font-weight: 500; fill: #17686d; }
+      .em { font-weight: 600; }
+      .warm { fill: #924226; }
+      .box { fill: #f6fafb; stroke: #aec7d1; stroke-width: 1.4; }
+      .rule { stroke: #c6d9de; stroke-width: 1.1; }
+      .flow, .choice { fill: none; stroke: #176b70; stroke-width: 2.5; marker-end: url(#arrow); }
+      .choice { stroke: #a35432; stroke-dasharray: 6 4; marker-end: url(#optional); }
+      .white { fill: #fff; }
+    </style>
+  </defs>
+  <rect width="920" height="560" fill="#fff" rx="15"/>
+
+  <g id="inputs">
+    <text class="input" x="152" y="27">无标签母体结构与 MP 参考相图</text>
+    <path class="flow" d="M152 37V60"/>
+    <path class="flow" d="M321 22H354"/>
+    <text class="key" x="405" y="27">调度与反馈</text>
+    <path class="choice" d="M476 22H509"/>
+    <text class="key" x="566" y="27">可选模型调用</text>
+    <text class="input warm" x="768" y="27">自然语言目标（可选）</text>
+    <path class="choice" d="M768 37V60"/>
+  </g>
+
+  <g id="memory">
+    <rect class="box" x="20" y="64" width="264" height="150" rx="13"/>
+    <path class="rule" d="M36 108H268"/>
+    <text class="name" x="152" y="93">Memory · <tspan class="path">runtime/src/memory</tspan></text>
+    <text x="152" y="138">母体谱系与结构去重</text>
+    <text x="152" y="167">前沿游标与已用编辑</text>
+    <text x="152" y="196">跨批次骨架名额预留与归还</text>
+  </g>
+  <g id="agent">
+    <rect x="328" y="64" width="264" height="150" rx="13" fill="#173c50"/>
+    <path d="M344 108H576" stroke="#577987"/>
+    <text class="name white" x="460" y="93">Agent · <tspan class="path">runtime/src/agent</tspan></text>
+    <text class="white em" x="460" y="138">默认采用确定性调度</text>
+    <text class="white" x="460" y="167">局部替位与有序扩胞</text>
+    <text class="white" x="460" y="196">按物理反馈分配波次名额</text>
+  </g>
+  <g id="llm">
+    <rect x="636" y="64" width="264" height="150" rx="13" fill="#fff7ef" stroke="#ce997e" stroke-width="1.4"/>
+    <path d="M652 108H884" stroke="#e5c5b2"/>
+    <text class="name warm" x="768" y="93">LLM · <tspan class="path">runtime/src/llm</tspan></text>
+    <text x="768" y="135">开放目标 · 编译与宏观规划</text>
+    <path d="M659 148H877" stroke="#e5c5b2" stroke-dasharray="3 4"/>
+    <text x="768" y="172">固定双路由 · 单一滚动会话</text>
+    <text x="768" y="197">仅复核高能尾部候选</text>
+  </g>
+
+  <g id="routes">
+    <path class="flow" d="M288 138H324" marker-start="url(#arrow)"/>
+    <path class="choice" d="M596 138H632" marker-start="url(#optional)"/>
+    <path class="flow" d="M117 263V218"/>
+    <text class="note" x="165" y="246">物理反馈</text>
+    <path class="flow" d="M382 214V263"/>
+    <text class="note" x="303" y="246">候选生成与批次派工</text>
+    <path class="flow" d="M710 267V251Q710 243 702 243H511Q503 243 503 235V218"/>
+    <text class="note" x="606" y="235">已编译配方与谓词约束</text>
+    <path class="choice" d="M820 218V263" marker-start="url(#optional)"/>
+    <path class="flow" d="M290 432V457"/>
+  </g>
+
+  <g id="physics">
+    <rect x="20" y="267" width="540" height="165" rx="13" fill="#eef8f6" stroke="#86b7b1" stroke-width="1.4"/>
+    <path class="rule" d="M36 310H544M290 353V415"/>
+    <text class="name" x="163" y="296">Physics · <tspan class="path">runtime/src/physics</tspan></text>
+    <text class="note" x="469" y="295">常驻物理进程池</text>
+    <text x="290" y="338">Wyckoff 轨道与局部编辑、拓扑预筛、联合凸包和结构弛豫</text>
+    <text x="155" y="372">异价协同替位须电荷补偿</text>
+    <text x="155" y="405">绝缘体候选检查原胞填充</text>
+    <text x="425" y="372">位点磁矩绝对值 &lt; 0.10 μ<tspan baseline-shift="sub" font-size="11">B</tspan></text>
+    <text x="425" y="405">静态分解能 ≤ 0.20 eV/atom</text>
+  </g>
+  <g id="tools">
+    <rect class="box" x="620" y="267" width="280" height="165" rx="13"/>
+    <path class="rule" d="M636 310H884"/>
+    <text class="name" x="760" y="296">Tools · <tspan class="path">runtime/src/tools</tspan></text>
+    <text x="760" y="341">六项规划工具与物理工具箱</text>
+    <text x="760" y="374">目标编译与谓词沙箱</text>
+    <text x="760" y="407">固定终态判据，更新搜索配方</text>
+  </g>
+
+  <g id="evaluation">
+    <rect x="20" y="461" width="880" height="85" rx="13" fill="#e8f0f6" stroke="#9fb7c8" stroke-width="1.4"/>
+    <text class="em" x="460" y="493" style="font-size:19px">导出名单冻结（N = 1,000）</text>
+    <text x="460" y="524">搜索结束后方接入 5,000 条新颖性参考库执行 V5 与原胞/惯用胞双视角终评（零回流）</text>
+  </g>
+</svg>
