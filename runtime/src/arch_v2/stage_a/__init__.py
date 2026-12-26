@@ -1,7 +1,24 @@
-"""Portable Stage A selection, editing and admission."""
+"""Compatibility imports for callers using arch_v2.stage_a."""
 
 
 # ===========================================================
-#                           Imports
+#                     Legacy Module Names
 # ===========================================================
-from __future__ import annotations
+__all__ = (
+    "batch_control",
+    "batch_gates",
+    "common",
+    "diagnostics",
+    "dispatch",
+    "fast",
+    "framework_plan",
+    "funnel",
+    "gap_head",
+    "intake",
+    "menu_pages",
+    "oral_a",
+    "physical_gates",
+    "runner",
+    "screen",
+    "settlement",
+)

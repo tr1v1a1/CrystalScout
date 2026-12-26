@@ -173,7 +173,7 @@ def test_settings(values):
     """Use only account metadata, interpreter metadata and local file checks."""
     if values["DEVELOPMENT_DIR"]:
         sys.path.insert(0, str(ROOT / "runtime/src"))
-        from arch_v2.macroreact.cli import FILES
+        from agent.cli import FILES
 
         missing = [name for name in FILES if not (Path(values["DEVELOPMENT_DIR"]) / name).is_file()]
         if missing:

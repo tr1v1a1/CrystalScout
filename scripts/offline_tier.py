@@ -10,7 +10,7 @@ from unittest import TestCase
 from unittest.mock import patch
 
 import _runtime as _runtime
-from arch_v2 import element_tiers as tiers
+from physics import element_domain as tiers
 
 
 # ===========================================================

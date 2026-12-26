@@ -1,7 +1,27 @@
-"""Full-library crystal search and offline settlement."""
+"""Compatibility imports for callers using arch_v2.macroreact."""
 
 
 # ===========================================================
-#                           Imports
+#                     Legacy Module Names
 # ===========================================================
-from __future__ import annotations
+__all__ = (
+    "campaign",
+    "cli",
+    "decision_protocol",
+    "decision_tools",
+    "diagnostics",
+    "frontier",
+    "goals",
+    "library",
+    "mp_search",
+    "paths",
+    "planner",
+    "portfolio",
+    "ranking",
+    "recipe",
+    "slate_features",
+    "slate_guard",
+    "slate_session",
+    "supply",
+    "tool_usage",
+)

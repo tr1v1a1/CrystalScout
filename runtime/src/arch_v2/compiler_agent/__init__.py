@@ -1,7 +1,11 @@
-"""Isolated predicates and explicitly authorized tool requests."""
+"""Compatibility imports for callers using arch_v2.compiler_agent."""
 
 
 # ===========================================================
-#                           Imports
+#                     Legacy Module Names
 # ===========================================================
-from __future__ import annotations
+__all__ = (
+    "protocol",
+    "sandbox",
+    "transport",
+)

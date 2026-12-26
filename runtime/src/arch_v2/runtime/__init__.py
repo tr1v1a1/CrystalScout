@@ -1,7 +1,9 @@
-"""Bounded recovery for physical workers."""
+"""Compatibility imports for callers using arch_v2.runtime."""
 
 
 # ===========================================================
-#                           Imports
+#                     Legacy Module Names
 # ===========================================================
-from __future__ import annotations
+__all__ = (
+    "memory_retry",
+)

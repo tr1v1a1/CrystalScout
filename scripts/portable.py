@@ -87,8 +87,8 @@ def check_env(*, search=False) -> Path:
     import pymatgen  # noqa: F401
     import spglib  # noqa: F401
 
-    from compute_device import compute_device
-    from physical_eval import CHECKPOINT
+    from physics.device import compute_device
+    from physics.relaxation import CHECKPOINT
 
     manifest = read_json(CATALOG)
     expected_ckpt = manifest["run"]["checkpoint_sha256"]
@@ -115,8 +115,8 @@ def evaluate(input_file: Path, reference: Path | None = None) -> None:
     os.environ["RESOURCE_DIR"] = str(res_root)
 
     sys.path.insert(0, str(SCIENCE / "src"))
-    import scan_terminal
-    from arch_v2.invest import investment
+    from physics.evaluation.high_confidence import investment
+    from physics.evaluation.rescore import evaluate_input
 
     device = os.environ["DEVICE"]
     dataset_path = Path(reference or os.environ.get("DATASET_PATH") or res_root / "band_gap_processed_5000.csv").resolve()
@@ -129,7 +129,7 @@ def evaluate(input_file: Path, reference: Path | None = None) -> None:
     out_dir = out_parent / f"evaluation_{stamp}"
     out_dir.mkdir(parents=True, exist_ok=False)
 
-    scan_terminal.evaluate_input(input_file.resolve(), out_dir, dataset_path, device=device)
+    evaluate_input(input_file.resolve(), out_dir, dataset_path, device=device)
     target_report = read_json(out_dir / "target_report.json")
     inv_report = investment(target_report["entries"], target_report["full"]["target_ids"])
     (out_dir / "investment_report.json").write_text(
@@ -157,7 +157,7 @@ def search(argv, *, prepare=False):
     """Parse and validate all options before accessing credentials or importing science code."""
     source = str(SCIENCE / "src")
     sys.path.insert(0, source)
-    from arch_v2.macroreact.cli import parse_args
+    from agent.cli import execute, parse_args
 
     parser, args = parse_args(argv, prepare=prepare)
     if args.live:
@@ -168,7 +168,6 @@ def search(argv, *, prepare=False):
             parser.error(f"Invalid live configuration. {exc}")
         os.environ.update(cfg)
     os.environ.update(PYTHONPATH=source, PYTHONDONTWRITEBYTECODE="1")
-    from arch_v2.macroreact.campaign import execute
     execute(parser, args)
 
 
@@ -251,7 +250,7 @@ def main() -> None:
         source = SCIENCE / "src"
         os.environ["PYTHONPATH"] = str(source)
         os.environ["PYTHONDONTWRITEBYTECODE"] = "1"
-        module = "arch_v2.stage_a.runner"
+        module = "agent.seed_runner"
         os.execv(sys.executable, [sys.executable, "-B", "-m", module, *args])
     if args and args[0] == "--evaluate":
         parser = argparse.ArgumentParser(prog="generate.sh --evaluate")

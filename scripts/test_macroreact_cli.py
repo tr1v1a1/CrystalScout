@@ -28,7 +28,7 @@ class ShellRouting(TestCase):
         self.work = self.dir / "caller"
         self.work.mkdir()
         (self.dir / "scripts").mkdir()
-        module = Path("runtime/src/arch_v2/macroreact")
+        module = Path("runtime/src/agent")
         (self.dir / module).mkdir(parents=True)
         for name in (
             "generate.sh",
@@ -38,10 +38,13 @@ class ShellRouting(TestCase):
             module / "cli.py",
         ):
             shutil.copyfile(root / name, self.dir / name)
-        (self.dir / module / "campaign.py").write_text(
+        # 只替换校验后的派工入口，保留真实的解析、后端选择和凭据隔离。
+        (self.dir / module / "__init__.py").write_text(
             "import json, os\n"
+            "from . import cli\n"
             "def execute(parser, args):\n"
             '    print(json.dumps(dict(args=vars(args), cwd=os.getcwd(), effort=os.environ.get("REASONING_EFFORT"), configured=all(os.environ.get(k) for k in ("MODEL","API_KEY","API_BASE_URL"))),default=str))\n'
+            "cli.execute = execute\n"
         )
         self.env = dict(PATH=os.environ["PATH"], C4_PYTHON=sys.executable, C4_BACKEND="local")
         self.env.update(MODEL="test", API_KEY="fixture", API_BASE_URL="https://example.invalid")
@@ -51,7 +54,7 @@ class ShellRouting(TestCase):
         self.settings.write_bytes(bytes([255]))
 
     def invoke(self, *args, code=0):
-        """根据已验证的工具名执行本地决策操作。"""
+        """从仓库外运行真实入口，核对退出状态并返回输出。"""
         result = subprocess.run(
             ["bash", str(self.dir / "generate.sh"), *args],
             cwd=self.work,

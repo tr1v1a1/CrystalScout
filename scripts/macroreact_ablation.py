@@ -303,7 +303,7 @@ def main():
     check(
         ROOT == Path.cwd() and __debug__, "Run from repository root with checks enabled"
     )
-    from arch_v2.macroreact.campaign import ABLATIONS, run_campaign
+    from agent.campaign import ABLATIONS, run_campaign
 
     if args.mode != "child" and args.arm is not None:
         if args.mode not in ("probe", "run") or args.arm != EXTRA:
@@ -325,7 +325,7 @@ def main():
         for arm in ("full", "legacy_physics"):
             env = launch_env(arm, BASE)
             code = (
-                "from arch_v2.macroreact.campaign import open_library; print(open_library(prepare=True,legacy="
+                "from agent.campaign import open_library; print(open_library(prepare=True,legacy="
                 + str(arm == "legacy_physics")
                 + ").summary())"
             )

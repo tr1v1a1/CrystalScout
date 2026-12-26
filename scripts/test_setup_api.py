@@ -234,9 +234,7 @@ class SetupAPI(unittest.TestCase):
                     try:
                         portable.main()
                     finally:
-                        self.assertIn(
-                            "arch_v2.stage_a.runner", launch.call_args.args[1]
-                        )
+                        self.assertIn("agent.seed_runner", launch.call_args.args[1])
                         if selector == "llm":
                             self.assertEqual(os.environ["REASONING_EFFORT"], "high")
                         else:

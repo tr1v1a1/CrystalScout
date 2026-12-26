@@ -22,10 +22,10 @@ from pathlib import Path
 from pymatgen.core import Structure
 
 import _runtime as _runtime
-from arch_v2.assets import RULES, read
-from arch_v2.stage_a.physical_gates import AnonymousFrameworkTracker
 from macroreact_folds import BASE, NAMES, ROOT, SEEDS, SIZES, split_check
-from structure_utils import make_matcher, structure_digest
+from physics.assets import RULES, read
+from physics.physical_gates import AnonymousFrameworkTracker
+from physics.structures import make_matcher, structure_digest
 
 
 # ===========================================================

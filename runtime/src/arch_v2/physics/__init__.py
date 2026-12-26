@@ -1,7 +1,11 @@
-"""Geometry and local observables for ordered crystal edits."""
+"""Compatibility imports for callers using arch_v2.physics."""
 
 
 # ===========================================================
-#                           Imports
+#                     Legacy Module Names
 # ===========================================================
-from __future__ import annotations
+__all__ = (
+    "crystal_primitives",
+    "edit_geometry",
+    "periodic",
+)

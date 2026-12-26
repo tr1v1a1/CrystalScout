@@ -140,10 +140,10 @@ def partition(ids, families, strata):
 
 def inputs():
     """按母体来源和体积分层，不读取模型分数或带隙标签。"""
-    from arch_v2.assets import read
-    from arch_v2.macroreact.campaign import open_library
-    from arch_v2.stage_a.common import DATA
-    from arch_v2.stage_a.physical_gates import FRAMEWORK_CAP
+    from agent.campaign import open_library
+    from physics.assets import read
+    from physics.common import DATA
+    from physics.physical_gates import FRAMEWORK_CAP
 
     lib = open_library()
     ids = lib.select({})[0]
@@ -170,7 +170,7 @@ def inputs():
 # ===========================================================
 def manifest(rev, ids, families, strata, held, parts):
     """构造运行清单。"""
-    from arch_v2.stage_a.physical_gates import FRAMEWORK_CAP
+    from physics.physical_gates import FRAMEWORK_CAP
 
     check(
         len(parts) == 3 and len(held) == 813 and not held.intersection(ids),
@@ -299,7 +299,7 @@ def run():
 # ===========================================================
 def one(name):
     """执行单个分折任务。"""
-    from arch_v2.macroreact.campaign import run_campaign
+    from agent.campaign import run_campaign
 
     doc = json.loads(SPLIT.read_text())
     fold = doc["folds"][name]

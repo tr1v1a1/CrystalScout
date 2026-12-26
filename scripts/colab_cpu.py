@@ -65,7 +65,7 @@ def plan(argv, session):
     args = [mode]
     if mode in ("--search", "--prepare"):
         sys.path.insert(0, str(ROOT / "runtime/src"))
-        from arch_v2.macroreact.cli import FILES, library_paths, parse_args, recipe_dir
+        from agent.cli import FILES, library_paths, parse_args, recipe_dir
 
         _, opts = parse_args(tail, prepare=mode == "--prepare")
         live = opts.live

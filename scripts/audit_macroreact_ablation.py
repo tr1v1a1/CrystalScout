@@ -20,19 +20,19 @@ from pathlib import Path
 from pymatgen.core import Structure
 
 import _runtime as _runtime
-from arch_v2.macroreact import paths
-from arch_v2.macroreact.campaign import ABLATIONS, open_library
-from arch_v2.physics.edit_geometry import dataset
-from arch_v2.stage_a.common import DATA
-from arch_v2.stage_a.funnel import lp_distance
-from arch_v2.stage_a.physical_gates import (
+from agent.campaign import ABLATIONS, open_library
+from audit_macroreact_folds import audit_records, lines
+from macroreact_ablation import BASE, EXTRA, ROOT, first_wave, read, verified_probes
+from memory import paths
+from physics.common import DATA
+from physics.edit_geometry import dataset
+from physics.evaluation.funnel import lp_distance
+from physics.physical_gates import (
     DynamicJointHull,
     composition_key,
     reject_sibling,
 )
-from audit_macroreact_folds import audit_records, lines
-from macroreact_ablation import BASE, EXTRA, ROOT, first_wave, read, verified_probes
-from structure_utils import fingerprint
+from physics.structures import fingerprint
 
 
 # ===========================================================
