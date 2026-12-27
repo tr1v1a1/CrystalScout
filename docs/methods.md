@@ -48,13 +48,13 @@ CHGNet 提供能量、力和磁矩的代理估计，XBERT 预测拓扑类别。�
 
 ## 终检与电子诊断
 
-普通 S.U.N.（S）要求满足 V5 有效性要求、MP 相图上的有符号分解能小于 0 eV/atom，且相对于 5,000 条参考记录的组成和结构均具有新颖性。
+S.U.N. 指稳定性、唯一性和新颖性。普通 S.U.N.（S）要求通过 V5 有效性检查、MP 相图上的有符号分解能小于 0 eV/atom，且相对于 5,000 条参考记录的组成和结构均具有新颖性。
 
 严格拓扑 S.U.N.（T）在 S 内要求优化器广义最大力与末态单点最大原子力均小于 0.10 eV/Å，单点与弛豫记录的能量差不超过 0.01 meV/atom，保存胞的拓扑分类为非平庸，并按生成顺序去重。
 
 加严候选（I）是 T 的子集，另要求有符号分解能 ≤ −0.025 eV/atom、末态单点最大原子力 ≤ 0.05 eV/Å、原胞和惯用胞均判为非平庸，且惯用胞非平庸概率 ≥ 0.80。
 
-T 的分类取自保存胞。原胞和惯用胞由同一弛豫末态得到，无需分别弛豫。两种表示的分类记录在 `primitive` 和 `conventional` 中。保存胞与原胞有 3 个标签不同。438 个加严候选中有 187 个在两种表示下均判为 TI/TCI。联合凸包包含全部 1,000 个末态与 154,718 条 MP 参考相，各候选的距离均在加入全部竞争相后计算。
+T 的分类取自保存胞。复核组中，415 个判为拓扑半金属（TSM），417 个判为拓扑绝缘体或拓扑晶体绝缘体（TI/TCI）。原胞和惯用胞由同一弛豫末态得到，无需分别弛豫。两种表示的分类记录在 `primitive` 和 `conventional` 中。保存胞与原胞有 3 个标签不同。438 个加严候选中有 187 个在两种表示下均判为 TI/TCI。联合凸包包含全部 1,000 个末态与 154,718 条 MP 参考相，各候选的距离均在加入全部竞争相后计算。
 
 对 J 中的 743 个配方，按原胞电子数和价态平衡依次分组。奇电子有 94 个。偶电子中，常用价态能平衡的有 18 个，仅放宽价态后能平衡的有 161 个，仍不平衡的有 470 个。四档互斥，均不预测带隙。
 
@@ -62,11 +62,15 @@ T 的分类取自保存胞。原胞和惯用胞由同一弛豫末态得到，无
 
 ## Agent 工具入口
 
-以 `runtime/src` 为导入根，[`tools.registry.ToolRegistry`](../runtime/src/tools/registry.py) 提供本地物理工具箱。`describe()` 返回签名与输出定义，`call(name, **inputs)` 执行调用。`route` 接收晶胞及当前已测状态，`menu` 接收母胞、节点、已知配方、结构索引与工作目录，`edit` 将所选动作施加到同一母胞。`joint_hull`、`frameworks`、`reservations` 与 `controller` 返回持有本轮状态的对象，先例检索仅使用显式传入的本轮记录。
+以 `runtime/src` 为导入根，`arch_v2` 和旧顶层模块保留[兼容入口](../scripts/test_agent_packages.py)，与新包指向同一实现。宏观规划器（[MacroReAct](../runtime/src/llm/planner.py)）根据波次反馈调整路线，目标编译器（[Goal Compiler](../runtime/src/tools/compiler/)）区分母体偏好与终态要求。
+
+[`tools.registry.ToolRegistry`](../runtime/src/tools/registry.py) 提供本地物理工具箱。`describe()` 返回签名与输出定义，`call(name, **inputs)` 执行调用。`route` 接收晶胞及当前已测状态，`menu` 接收母胞、节点、已知配方、结构索引与工作目录，`edit` 将所选动作施加到同一母胞。`joint_hull`、`frameworks`、`reservations` 与 `controller` 返回持有本轮状态的对象，先例检索仅使用显式传入的本轮记录。
 
 [六项规划工具](../SEARCH.md#纯-mp-盲评与决策工具)分别用于母体检索、路线探查、配方编译、前沿检查、策略选择和派工。[目标编译器](../runtime/src/tools/compiler/)校验终态目标和受限谓词。固定双路由复核单独使用 `submit_wave_selection`，只能在当前批次预先验证的互斥选项中选择。
 
 ## 复算范围
+
+候选 ID 仅在同一次运行内有效。按[编号与导出顺序的映射](../evidence/relaxation/mapping.json)关联[弛豫末态](../evidence/relaxation/final_structures.json.gz)、[加严筛选](../evidence/topology/investment_report.json)和[相图核验](../evidence/convex_hull/phase_verification.json)时，导出序号从 0 开始。
 
 `bash generate.sh --verify` 用保存的几何和物理记录逐条复核条件与汇总，核对输入、终检末态和 CIF 的对应关系。该命令不运行弛豫、拓扑模型或凸包求解。需要重新评估坐标时，配置科学环境后使用 `bash generate.sh --evaluate input.json`。
 
