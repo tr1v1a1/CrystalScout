@@ -26,6 +26,19 @@ def require(condition, message):
         raise ValueError(message)
 
 
+def check_readme(text):
+    """检查首页用语，保留搜索命令中的实际参数名。"""
+    require(
+        not re.search(r"[$＄¥￥]|USD|美元|人民币|费用|付费|收费|花费|计费|资费|单价|价格|开销|金额", text, re.I),
+        "README.md: pricing information",
+    )
+    prose = text.replace("--r4-panel", "")
+    require(
+        not re.search(r"预选面板|高能尾部|R4|席|派工|波|封存|三视角", prose, re.I),
+        "README.md: internal terminology",
+    )
+
+
 def check_text(root, brand_pattern):
     """检查公开文本中禁止出现的内容。"""
     leak = re.compile(r"(?:s[k]-|[\U0001F000-\U0001FAFF\u2600-\u27BF\uFE0F])")
@@ -72,6 +85,8 @@ def check_text(root, brand_pattern):
                 text = path.read_text(encoding="utf-8")
             else:
                 continue
+            if path == root / "README.md":
+                check_readme(text)
             if rel.parts[0] in {
                 "evidence",
                 "data",

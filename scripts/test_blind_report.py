@@ -26,6 +26,7 @@ from xml.etree import ElementTree
 
 from export_report_views import measurements
 from test_blind_data import load
+from verify_stage_a import check_readme
 
 
 # ===========================================================
@@ -103,6 +104,13 @@ CHART_CHECK = """() => {
         for (const [index, el] of labels.entries()) {
             const bounds = box(el);
             if (!bounds.width || !bounds.height || !fits(bounds, frame)) problems.push(el.textContent);
+            const panel = el.closest("g.step, g.memory")?.querySelector('rect[rx="12"]');
+            if (panel) {
+                const edge = box(panel);
+                const gap = Math.min(bounds.left - edge.left, edge.right - bounds.right,
+                                     bounds.top - edge.top, edge.bottom - bounds.bottom);
+                if (gap < 4) problems.push(["padding", el.textContent, gap]);
+            }
             for (const prev of labels.slice(0,index)) {
                 if (touches(bounds, box(prev))) problems.push([el.textContent, prev.textContent]);
             }
@@ -190,7 +198,7 @@ class BlindReport(unittest.TestCase):
         ids = re.findall(r'\bid="([^"]+)"', html)
         self.assertEqual(len(ids), len(set(ids)))
         self.assertEqual(tuple(re.findall(r'data-view="([^"]+)"', html)), VIEWS)
-        for link in re.findall(r'(?:href|src)="([^"]+)"', html):
+        for link in re.findall(r'(?:href|src|srcset)="([^"]+)"', html):
             if link == "data:,":
                 continue
             if link.startswith("#"):
@@ -213,6 +221,57 @@ class BlindReport(unittest.TestCase):
         if node := shutil.which("node"):
             for source in re.findall(r'src="([^"]+\.js)"', html):
                 subprocess.run([node, "--check", ROOT / source], check=True)
+
+    def test_readme_summary(self):
+        """Check the public headings, terminology and six strategy rows against the saved data."""
+        readme = (ROOT / "README.md").read_text(encoding="utf-8")
+        check_readme(readme)
+        self.assertNotRegex(readme, INTERNAL_TERMS)
+        for term in ("$", "美元", "USD", "费用", "计费", "R4", "三视角", "预选面板", "派工", "封存"):
+            with self.subTest(term=term), self.assertRaises(ValueError):
+                check_readme(term)
+        self.assertEqual(re.findall(r"^## (.+)$", readme, re.M), [
+            "Introduction", "Architecture", "Results", "Interactive Report", "Quick Start",
+            "Documentation & Structure", "References", "License",
+        ])
+        self.assertIn('src="assets/architecture.svg"', readme)
+        self.assertIn('srcset="assets/architecture-mobile.svg"', readme)
+        self.assertIn("[CrystalEditor](https://github.com/tr1v1a1/CrystalEditor)", readme)
+        self.assertIn("README.md#results", (ROOT / "SEARCH.md").read_text(encoding="utf-8"))
+        results = readme.split("## Results\n", 1)[1].split("\n## ", 1)[0]
+        for term in ("chgnet==0.4.2", "CHGNet 0.3.0", "XBERT", "5,000 条参考记录"):
+            self.assertIn(term, results)
+        table = [line for line in results.splitlines() if line.startswith("|")]
+        self.assertEqual(table, [line for line in readme.splitlines() if line.startswith("|")])
+        self.assertEqual(table[0], "| 策略 | 普通 S.U.N. | 严格拓扑 S.U.N. | 高置信候选 | 联合凸包 J⁺ |")
+        names = ("几何随机", "热力学排序", "全代理局部编辑", "宏观规划", "固定双路由基线", "连续会话选择策略")
+        # 前三项按结构计数，最后一项按能量上移后的联合凸包化学式计数。
+        arms = load("baseline_v3.js", "blindRun")["arms"]
+        for line, name, arm in zip(table[2:], names, arms, strict=True):
+            cells = [cell.strip() for cell in line.replace("**", "").strip("|").split("|")]
+            self.assertEqual(arm["N"], 1000)
+            self.assertEqual(cells, [name, *(str(arm[k]) for k in ("S", "T", "I", "Jshift"))])
+
+    def test_documentation_links(self):
+        """Resolve inline links and heading fragments in the public Markdown guides."""
+        docs = (ROOT / "README.md", ROOT / "SEARCH.md", ROOT / "scripts/REPRODUCTION.md", *(ROOT / "docs").glob("*.md"))
+        sources = {p: re.sub(r"^```.*?^```", "", p.read_text(encoding="utf-8"), flags=re.M | re.S) for p in docs}
+        anchors = {
+            path: {re.sub(r"[^\w -]", "", title.lower()).replace(" ", "-")
+                   for title in re.findall(r"^#{1,6} (.+)$", text, re.M)}
+            for path, text in sources.items()
+        }
+        anchors[PAGE] = set(re.findall(r'\bid="([^"]+)"', PAGE.read_text(encoding="utf-8")))
+        for path, text in sources.items():
+            for md, html in re.findall(r'\]\(([^)\s]+)\)|\b(?:src|srcset|href)="([^"]+)"', text):
+                url = urlsplit(md or html)
+                if url.scheme or url.netloc:
+                    continue
+                with self.subTest(document=path.name, link=md or html):
+                    target = (path.parent / unquote(url.path)).resolve() if url.path else path
+                    self.assertTrue(target.is_relative_to(ROOT) and target.exists(), target)
+                    if url.fragment:
+                        self.assertIn(unquote(url.fragment), anchors.get(target, set()))
 
     def test_data_driven_report_scope(self):
         """Keep the report and public documentation within the proxy benchmark."""
@@ -253,6 +312,7 @@ class BlindReport(unittest.TestCase):
             self.assertEqual((diagram.attrib["width"], diagram.attrib["height"]), (str(width), str(height)))
             self.assertIsNone(diagram.find("{*}title"))
             self.assertEqual(len(diagram.findall(".//{*}rect[@rx='12']")), 6)
+            self.assertEqual(len(diagram.findall(".//{*}text")), 28)
             self.assertEqual(len(diagram.findall(".//{*}path[@marker-end='url(#go)']")), 3)
             self.assertEqual(len(diagram.findall(".//{*}path[@marker-end='url(#back)']")), 4)
             self.assertNotRegex("\n".join(diagram.itertext()), INTERNAL_TERMS)
@@ -263,7 +323,7 @@ class BlindReport(unittest.TestCase):
         self.assertEqual(labels[0][0], "01   /   算子编辑、代理预筛与决策评估")
         self.assertIn("399 个可编辑母体 · 每组导出 1,000 个结构", labels[0])
         self.assertIn("固定双路由均分名额，路线耗尽后转让余量", labels[0])
-        self.assertIn("1,000 个结构冻结后接入 5,000 条参考记录", labels[0])
+        self.assertIn("名单冻结后比对 5,000 条参考记录", labels[0])
         self.assertIn("虚线仅传递搜索反馈，冻结前不读新颖性参考库", labels[0])
         self.assertIn('<source media="(max-width: 800px)" srcset="assets/architecture-mobile.svg">', html)
         self.assertIn('<img src="assets/architecture.svg"', html)
@@ -537,7 +597,7 @@ class BlindReport(unittest.TestCase):
         paragraphs = intro.locator(":scope > .abstract-text").all_inner_texts()
         self.assertEqual(len(paragraphs), 3)
         readme = (ROOT / "README.md").read_text(encoding="utf-8")
-        introduction = readme.split("## Introduction\n", 1)[1].split("\n## Companion Project", 1)[0]
+        introduction = readme.split("## Introduction\n", 1)[1].split("\n## ", 1)[0]
         self.assertEqual(paragraphs, introduction.strip().replace("**", "").split("\n\n"))
         abstract = "".join(paragraphs)
         for term in ("晶体结构的组合空间", "物理代理模型", "399", "1,000", "832", "83.2%", "42 个", "相同的严格命中数"):
@@ -883,6 +943,16 @@ class BlindReport(unittest.TestCase):
                             page.set_viewport_size({"width": w, "height": h})
                             page.goto(prefix + "assets/" + image)
                             self.assertEqual(page.evaluate(CHART_CHECK), [])
+                            # 优先使用各平台的中文字体，缺字时回退。额外放宽字距检查窄卡片的余量。
+                            for family in ("PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC"):
+                                page.evaluate("""async family => {
+                                    for (const el of document.querySelectorAll("text")) {
+                                        el.style.fontFamily = '"' + family + '", "Noto Sans CJK SC", sans-serif';
+                                        el.style.letterSpacing = "0.08em";
+                                    }
+                                    await document.fonts.ready;
+                                }""", family)
+                                self.assertEqual(page.evaluate(CHART_CHECK), [], (image, family))
                         page.set_viewport_size({"width": 1440, "height": 900})
                         for legacy in ("summary", "nextstage"):
                             page.goto(prefix + "report.html#" + legacy)

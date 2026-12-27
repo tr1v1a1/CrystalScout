@@ -3,47 +3,54 @@
 <defs>
 <marker id="go" markerWidth="7" markerHeight="7" refX="6" refY="3.5" orient="auto"><path d="M0 0 7 3.5 0 7Z" fill="#255476"/></marker>
 <marker id="back" markerWidth="7" markerHeight="7" refX="6" refY="3.5" orient="auto"><path d="M0 0 7 3.5 0 7Z" fill="#a54829"/></marker>
-</defs><rect width="100%" height="100%" rx="16" fill="#f5f3ed"/><g font-family="Arial, Noto Sans CJK SC, sans-serif">
+</defs><rect width="100%" height="100%" rx="16" fill="#f5f3ed"/>
+<g font-family="Arial, PingFang SC, Microsoft YaHei, Noto Sans CJK SC, sans-serif" text-rendering="geometricPrecision">
 <text x="32" y="34" fill="#255476" font-size="16" font-weight="600">01   /   算子编辑、代理预筛与决策评估</text>
 <text x="1119" y="34" text-anchor="end" fill="#255476" font-size="15" font-weight="400">399 个可编辑母体 · 每组导出 1,000 个结构</text>
-<rect x="27" y="58" width="252" height="182" rx="12" fill="#ffffff" stroke="#bdcdd8"/>
+<g class="step"><rect x="27" y="58" width="252" height="182" rx="12" fill="#ffffff" stroke="#bdcdd8"/>
 <g transform="translate(45 72)" fill="white" stroke="#255476" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round"><path d="M1 13 15 2 30 12 15 26Z M1 13 15 15 30 12 M15 2V26"/><circle cx="1" cy="13" r="3"/><circle cx="15" cy="2" r="3"/><circle cx="30" cy="12" r="3"/><circle cx="15" cy="26" r="3"/></g>
 <text x="90" y="94" fill="#255476" font-size="20" font-weight="600">路由决策</text>
 <text x="45" y="139" fill="#343f45" font-size="16" font-weight="400">读取母体谱系与剩余配额</text>
-<text x="45" y="172" fill="#343f45" font-size="16" font-weight="400">分配局部替位与 2× 扩胞名额</text>
-<text x="45" y="205" fill="#343f45" font-size="16" font-weight="400">确定性调度或 LLM 宏观规划</text>
+<text x="45" y="172" fill="#343f45" font-size="16" font-weight="400">为替位和二倍扩胞分配名额</text>
+<text x="45" y="205" fill="#343f45" font-size="16" font-weight="400">确定性调度或 LLM 规划</text>
+</g>
 <path d="M279 149h25" fill="none" stroke-width="2" stroke-linejoin="round" stroke="#255476" marker-end="url(#go)"/>
-<rect x="307" y="58" width="252" height="182" rx="12" fill="#ffffff" stroke="#bdcdd8"/>
+<g class="step"><rect x="307" y="58" width="252" height="182" rx="12" fill="#ffffff" stroke="#bdcdd8"/>
 <g transform="translate(325 72)" fill="white" stroke="#255476" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round"><path d="M0 8 19 8 29 1 11 1Z M0 8V27H19L29 20V1 M19 8V27 M6 4V15 M1 10 6 15 11 10"/><circle cx="18" cy="17" r="4" fill="#c96c49"/></g>
 <text x="370" y="94" fill="#255476" font-size="20" font-weight="600">算子编辑材料</text>
 <text x="325" y="139" fill="#343f45" font-size="16" font-weight="400">Wyckoff 等价位点整体替位</text>
 <text x="325" y="172" fill="#343f45" font-size="16" font-weight="400">异价协同替位与电荷补偿</text>
 <text x="325" y="205" fill="#343f45" font-size="16" font-weight="400">检查几何连通性与体积</text>
+</g>
 <path d="M559 149h25" fill="none" stroke-width="2" stroke-linejoin="round" stroke="#255476" marker-end="url(#go)"/>
-<rect x="587" y="58" width="252" height="182" rx="12" fill="#ffffff" stroke="#bdcdd8"/>
+<g class="step"><rect x="587" y="58" width="252" height="182" rx="12" fill="#ffffff" stroke="#bdcdd8"/>
 <g transform="translate(605 72)" fill="white" stroke="#255476" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round"><path d="M0 1V28H31 M6 23V14H10V23Z M15 23V8H19V23Z M24 23V1H28V23Z"/></g>
 <text x="650" y="94" fill="#255476" font-size="20" font-weight="600">代理打分与决策</text>
-<text x="605" y="139" fill="#343f45" font-size="16" font-weight="400">填充 · 磁矩 · 静态能 · XBERT</text>
-<text x="605" y="172" fill="#343f45" font-size="16" font-weight="400">保留低能核心候选</text>
-<text x="605" y="205" fill="#343f45" font-size="16" font-weight="400">LLM 连续会话选择策略</text>
+<text x="605" y="139" fill="#343f45" font-size="16" font-weight="400">填充、磁矩与静态能预筛</text>
+<text x="605" y="172" fill="#343f45" font-size="16" font-weight="400">XBERT 预测拓扑类别</text>
+<text x="605" y="205" fill="#343f45" font-size="16" font-weight="400">保留低能候选，LLM 择优</text>
+</g>
 <path d="M839 149h25" fill="none" stroke-width="2" stroke-linejoin="round" stroke="#255476" marker-end="url(#go)"/>
-<rect x="867" y="58" width="252" height="182" rx="12" fill="#ffffff" stroke="#bdcdd8"/>
+<g class="step"><rect x="867" y="58" width="252" height="182" rx="12" fill="#ffffff" stroke="#bdcdd8"/>
 <g transform="translate(885 72)" fill="white" stroke="#255476" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round"><rect x="4" y="3" width="23" height="22" rx="4"/><path d="M10 3V0 M15 3V0 M21 3V0 M10 25V29 M15 25V29 M21 25V29 M0 9H4 M0 14H4 M0 19H4 M27 9H31 M27 14H31 M27 19H31 M10 10H21V18H10Z"/></g>
 <text x="930" y="94" fill="#255476" font-size="20" font-weight="600">弛豫与终评</text>
 <text x="885" y="139" fill="#343f45" font-size="16" font-weight="400">CHGNet 并行弛豫</text>
 <text x="885" y="172" fill="#343f45" font-size="16" font-weight="400">更新联合凸包并按序去重</text>
-<text x="885" y="205" fill="#343f45" font-size="16" font-weight="400">冻结后核验组成与结构新颖性</text>
+<text x="885" y="205" fill="#343f45" font-size="16" font-weight="400">核验组成与结构新颖性</text>
+</g>
 <text x="27" y="316" fill="#a54829" font-size="16" font-weight="600">02   /   跨轮记忆更新与盲评隔离</text>
-<rect x="27" y="337" width="532" height="164" rx="12" fill="#fff9f4" stroke="#dcb8a4"/>
+<g class="memory"><rect x="27" y="337" width="532" height="164" rx="12" fill="#fff9f4" stroke="#dcb8a4"/>
 <text x="43" y="371" fill="#a54829" font-size="20" font-weight="600">纵向记忆　母体谱系与连续会话</text>
 <text x="43" y="408" fill="#53382e" font-size="17" font-weight="400">记录母体谱系、搜索进度与已尝试的编辑</text>
 <text x="43" y="440" fill="#53382e" font-size="17" font-weight="400">固定双路由均分名额，路线耗尽后转让余量</text>
 <text x="43" y="472" fill="#53382e" font-size="17" font-weight="400">连续会话保留近期选优决策与物理反馈</text>
-<rect x="587" y="337" width="532" height="164" rx="12" fill="#fff9f4" stroke="#dcb8a4"/>
-<text x="603" y="371" fill="#a54829" font-size="20" font-weight="600">骨架配额与数据隔离　跨母体、全预算</text>
-<text x="603" y="408" fill="#53382e" font-size="17" font-weight="400">按三种表示分别计数，每种匿名骨架最多 5 个结构</text>
-<text x="603" y="440" fill="#53382e" font-size="17" font-weight="400">搜索期按 MP 已知配比与本轮结构排重</text>
-<text x="603" y="472" fill="#53382e" font-size="17" font-weight="400">1,000 个结构冻结后接入 5,000 条参考记录</text>
+</g>
+<g class="memory"><rect x="587" y="337" width="532" height="164" rx="12" fill="#fff9f4" stroke="#dcb8a4"/>
+<text x="603" y="371" fill="#a54829" font-size="20" font-weight="600">跨母体骨架配额与数据隔离</text>
+<text x="603" y="408" fill="#53382e" font-size="17" font-weight="400">三种表示下，每种匿名骨架限 5 个结构</text>
+<text x="603" y="440" fill="#53382e" font-size="17" font-weight="400">按 MP 已知配比与本轮结构去重</text>
+<text x="603" y="472" fill="#53382e" font-size="17" font-weight="400">名单冻结后比对 5,000 条参考记录</text>
+</g>
 <path d="M1049 240V266H726Q716 247 706 266H486V334" fill="none" stroke-width="2" stroke-linejoin="round" stroke="#a54829" stroke-dasharray="6 5" marker-end="url(#back)"/>
 <path d="M1049 266V334" fill="none" stroke-width="2" stroke-linejoin="round" stroke="#a54829" stroke-dasharray="6 5" marker-end="url(#back)"/>
 <path d="M406 337V266H115V243" fill="none" stroke-width="2" stroke-linejoin="round" stroke="#a54829" stroke-dasharray="6 5" marker-end="url(#back)"/>
