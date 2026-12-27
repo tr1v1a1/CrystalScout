@@ -1,105 +1,52 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="920" height="560" viewBox="0 0 920 560"
-     role="img" aria-labelledby="title desc" lang="zh-CN">
-  <title id="title">CrystalScout 的搜索、物理反馈和冻结后终评</title>
-  <desc id="desc">无标签母体几何进入记忆模块。默认调度器在局部替位和有序扩胞之间分配预算，直接向物理进程池派工，评估结果更新前沿与名额。开放目标模式将已编译配方与谓词约束交给调度器。固定双路由可选用语言模型复核高能尾部。千条导出名单冻结后才接入新颖性参考库，终评结果不返回搜索。</desc>
-  <defs>
-    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="4.8" markerHeight="4.8" orient="auto-start-reverse">
-      <path d="M0 0 10 5 0 10 2.4 5Z" fill="#176b70"/>
-    </marker>
-    <marker id="optional" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="4.8" markerHeight="4.8" orient="auto-start-reverse">
-      <path d="M0 0 10 5 0 10 2.4 5Z" fill="#a35432"/>
-    </marker>
-    <style>
-      text { font-family: "Noto Sans CJK SC", "PingFang SC", "Microsoft YaHei", sans-serif; font-size: 16px; fill: #203950; text-anchor: middle; }
-      .name { font-family: Arial, "Liberation Sans", sans-serif; font-weight: 700; font-size: 19px; }
-      .path { font-family: "Liberation Mono", Consolas, monospace; font-weight: 400; font-size: 12.5px; }
-      .input { fill: #17686d; font-size: 16px; font-weight: 600; }
-      .key { font-size: 13px; fill: #475c6b; }
-      .note { font-size: 14px; font-weight: 500; fill: #17686d; }
-      .em { font-weight: 600; }
-      .warm { fill: #924226; }
-      .box { fill: #f6fafb; stroke: #aec7d1; stroke-width: 1.4; }
-      .rule { stroke: #c6d9de; stroke-width: 1.1; }
-      .flow, .choice { fill: none; stroke: #176b70; stroke-width: 2.5; marker-end: url(#arrow); }
-      .choice { stroke: #a35432; stroke-dasharray: 6 4; marker-end: url(#optional); }
-      .white { fill: #fff; }
-    </style>
-  </defs>
-  <rect width="920" height="560" fill="#fff" rx="15"/>
-
-  <g id="inputs">
-    <text class="input" x="152" y="27">无标签母体结构与 MP 参考相图</text>
-    <path class="flow" d="M152 37V60"/>
-    <path class="flow" d="M321 22H354"/>
-    <text class="key" x="405" y="27">调度与反馈</text>
-    <path class="choice" d="M476 22H509"/>
-    <text class="key" x="566" y="27">可选模型调用</text>
-    <text class="input warm" x="768" y="27">自然语言目标（可选）</text>
-    <path class="choice" d="M768 37V60"/>
-  </g>
-
-  <g id="memory">
-    <rect class="box" x="20" y="64" width="264" height="150" rx="13"/>
-    <path class="rule" d="M36 108H268"/>
-    <text class="name" x="152" y="93">Memory · <tspan class="path">runtime/src/memory</tspan></text>
-    <text x="152" y="138">母体谱系与结构去重</text>
-    <text x="152" y="167">前沿游标与已用编辑</text>
-    <text x="152" y="196">跨批次骨架名额预留与归还</text>
-  </g>
-  <g id="agent">
-    <rect x="328" y="64" width="264" height="150" rx="13" fill="#173c50"/>
-    <path d="M344 108H576" stroke="#577987"/>
-    <text class="name white" x="460" y="93">Agent · <tspan class="path">runtime/src/agent</tspan></text>
-    <text class="white em" x="460" y="138">默认采用确定性调度</text>
-    <text class="white" x="460" y="167">局部替位与有序扩胞</text>
-    <text class="white" x="460" y="196">按物理反馈分配波次名额</text>
-  </g>
-  <g id="llm">
-    <rect x="636" y="64" width="264" height="150" rx="13" fill="#fff7ef" stroke="#ce997e" stroke-width="1.4"/>
-    <path d="M652 108H884" stroke="#e5c5b2"/>
-    <text class="name warm" x="768" y="93">LLM · <tspan class="path">runtime/src/llm</tspan></text>
-    <text x="768" y="135">开放目标 · 编译与宏观规划</text>
-    <path d="M659 148H877" stroke="#e5c5b2" stroke-dasharray="3 4"/>
-    <text x="768" y="172">固定双路由 · 单一滚动会话</text>
-    <text x="768" y="197">仅复核高能尾部候选</text>
-  </g>
-
-  <g id="routes">
-    <path class="flow" d="M288 138H324" marker-start="url(#arrow)"/>
-    <path class="choice" d="M596 138H632" marker-start="url(#optional)"/>
-    <path class="flow" d="M117 263V218"/>
-    <text class="note" x="165" y="246">物理反馈</text>
-    <path class="flow" d="M382 214V263"/>
-    <text class="note" x="303" y="246">候选生成与批次派工</text>
-    <path class="flow" d="M710 267V251Q710 243 702 243H511Q503 243 503 235V218"/>
-    <text class="note" x="606" y="235">已编译配方与谓词约束</text>
-    <path class="choice" d="M820 218V263" marker-start="url(#optional)"/>
-    <path class="flow" d="M290 432V457"/>
-  </g>
-
-  <g id="physics">
-    <rect x="20" y="267" width="540" height="165" rx="13" fill="#eef8f6" stroke="#86b7b1" stroke-width="1.4"/>
-    <path class="rule" d="M36 310H544M290 353V415"/>
-    <text class="name" x="163" y="296">Physics · <tspan class="path">runtime/src/physics</tspan></text>
-    <text class="note" x="469" y="295">常驻物理进程池</text>
-    <text x="290" y="338">Wyckoff 轨道与局部编辑、拓扑预筛、联合凸包和结构弛豫</text>
-    <text x="155" y="372">异价协同替位须电荷补偿</text>
-    <text x="155" y="405">绝缘体候选检查原胞填充</text>
-    <text x="425" y="372">位点磁矩绝对值 &lt; 0.10 μ<tspan baseline-shift="sub" font-size="11">B</tspan></text>
-    <text x="425" y="405">静态分解能 ≤ 0.20 eV/atom</text>
-  </g>
-  <g id="tools">
-    <rect class="box" x="620" y="267" width="280" height="165" rx="13"/>
-    <path class="rule" d="M636 310H884"/>
-    <text class="name" x="760" y="296">Tools · <tspan class="path">runtime/src/tools</tspan></text>
-    <text x="760" y="341">六项规划工具与物理工具箱</text>
-    <text x="760" y="374">目标编译与谓词沙箱</text>
-    <text x="760" y="407">固定终态判据，更新搜索配方</text>
-  </g>
-
-  <g id="evaluation">
-    <rect x="20" y="461" width="880" height="85" rx="13" fill="#e8f0f6" stroke="#9fb7c8" stroke-width="1.4"/>
-    <text class="em" x="460" y="493" style="font-size:19px">导出名单冻结（N = 1,000）</text>
-    <text x="460" y="524">搜索结束后方接入 5,000 条新颖性参考库执行 V5 与原胞/惯用胞双视角终评（零回流）</text>
-  </g>
-</svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1152 532" width="1152" height="532" role="img" aria-label="CrystalScout 对称性编辑、代理预筛与智能体决策">
+<desc>调度器分配搜索路线，对称性算子生成候选，代理模型进行静态预筛，语言模型通过连续会话选择候选。导出名单冻结后独立盲评。</desc>
+<defs>
+<marker id="go" markerWidth="7" markerHeight="7" refX="6" refY="3.5" orient="auto"><path d="M0 0 7 3.5 0 7Z" fill="#255476"/></marker>
+<marker id="back" markerWidth="7" markerHeight="7" refX="6" refY="3.5" orient="auto"><path d="M0 0 7 3.5 0 7Z" fill="#a54829"/></marker>
+</defs><rect width="100%" height="100%" rx="16" fill="#f5f3ed"/><g font-family="Arial, Noto Sans CJK SC, sans-serif">
+<text x="32" y="34" fill="#255476" font-size="16" font-weight="600">01   /   算子编辑、代理预筛与决策评估</text>
+<text x="1119" y="34" text-anchor="end" fill="#255476" font-size="15" font-weight="400">399 个可编辑母体 · 每组导出 1,000 个结构</text>
+<rect x="27" y="58" width="252" height="182" rx="12" fill="#ffffff" stroke="#bdcdd8"/>
+<g transform="translate(45 72)" fill="white" stroke="#255476" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round"><path d="M1 13 15 2 30 12 15 26Z M1 13 15 15 30 12 M15 2V26"/><circle cx="1" cy="13" r="3"/><circle cx="15" cy="2" r="3"/><circle cx="30" cy="12" r="3"/><circle cx="15" cy="26" r="3"/></g>
+<text x="90" y="94" fill="#255476" font-size="20" font-weight="600">路由决策</text>
+<text x="45" y="139" fill="#343f45" font-size="16" font-weight="400">读取母体谱系与剩余配额</text>
+<text x="45" y="172" fill="#343f45" font-size="16" font-weight="400">分配局部替位与 2× 扩胞名额</text>
+<text x="45" y="205" fill="#343f45" font-size="16" font-weight="400">确定性调度或 LLM 宏观规划</text>
+<path d="M279 149h25" fill="none" stroke-width="2" stroke-linejoin="round" stroke="#255476" marker-end="url(#go)"/>
+<rect x="307" y="58" width="252" height="182" rx="12" fill="#ffffff" stroke="#bdcdd8"/>
+<g transform="translate(325 72)" fill="white" stroke="#255476" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round"><path d="M0 8 19 8 29 1 11 1Z M0 8V27H19L29 20V1 M19 8V27 M6 4V15 M1 10 6 15 11 10"/><circle cx="18" cy="17" r="4" fill="#c96c49"/></g>
+<text x="370" y="94" fill="#255476" font-size="20" font-weight="600">算子编辑材料</text>
+<text x="325" y="139" fill="#343f45" font-size="16" font-weight="400">Wyckoff 等价位点整体替位</text>
+<text x="325" y="172" fill="#343f45" font-size="16" font-weight="400">异价协同替位与电荷补偿</text>
+<text x="325" y="205" fill="#343f45" font-size="16" font-weight="400">检查几何连通性与体积</text>
+<path d="M559 149h25" fill="none" stroke-width="2" stroke-linejoin="round" stroke="#255476" marker-end="url(#go)"/>
+<rect x="587" y="58" width="252" height="182" rx="12" fill="#ffffff" stroke="#bdcdd8"/>
+<g transform="translate(605 72)" fill="white" stroke="#255476" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round"><path d="M0 1V28H31 M6 23V14H10V23Z M15 23V8H19V23Z M24 23V1H28V23Z"/></g>
+<text x="650" y="94" fill="#255476" font-size="20" font-weight="600">代理打分与决策</text>
+<text x="605" y="139" fill="#343f45" font-size="16" font-weight="400">填充 · 磁矩 · 静态能 · XBERT</text>
+<text x="605" y="172" fill="#343f45" font-size="16" font-weight="400">保留低能核心候选</text>
+<text x="605" y="205" fill="#343f45" font-size="16" font-weight="400">LLM 连续会话选择策略</text>
+<path d="M839 149h25" fill="none" stroke-width="2" stroke-linejoin="round" stroke="#255476" marker-end="url(#go)"/>
+<rect x="867" y="58" width="252" height="182" rx="12" fill="#ffffff" stroke="#bdcdd8"/>
+<g transform="translate(885 72)" fill="white" stroke="#255476" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round"><rect x="4" y="3" width="23" height="22" rx="4"/><path d="M10 3V0 M15 3V0 M21 3V0 M10 25V29 M15 25V29 M21 25V29 M0 9H4 M0 14H4 M0 19H4 M27 9H31 M27 14H31 M27 19H31 M10 10H21V18H10Z"/></g>
+<text x="930" y="94" fill="#255476" font-size="20" font-weight="600">弛豫与终评</text>
+<text x="885" y="139" fill="#343f45" font-size="16" font-weight="400">CHGNet 并行弛豫</text>
+<text x="885" y="172" fill="#343f45" font-size="16" font-weight="400">更新联合凸包并按序去重</text>
+<text x="885" y="205" fill="#343f45" font-size="16" font-weight="400">冻结后核验组成与结构新颖性</text>
+<text x="27" y="316" fill="#a54829" font-size="16" font-weight="600">02   /   跨轮记忆更新与盲评隔离</text>
+<rect x="27" y="337" width="532" height="164" rx="12" fill="#fff9f4" stroke="#dcb8a4"/>
+<text x="43" y="371" fill="#a54829" font-size="20" font-weight="600">纵向记忆　母体谱系与连续会话</text>
+<text x="43" y="408" fill="#53382e" font-size="17" font-weight="400">记录母体谱系、搜索进度与已尝试的编辑</text>
+<text x="43" y="440" fill="#53382e" font-size="17" font-weight="400">固定双路由均分名额，路线耗尽后转让余量</text>
+<text x="43" y="472" fill="#53382e" font-size="17" font-weight="400">连续会话保留近期选优决策与物理反馈</text>
+<rect x="587" y="337" width="532" height="164" rx="12" fill="#fff9f4" stroke="#dcb8a4"/>
+<text x="603" y="371" fill="#a54829" font-size="20" font-weight="600">骨架配额与数据隔离　跨母体、全预算</text>
+<text x="603" y="408" fill="#53382e" font-size="17" font-weight="400">按三种表示分别计数，每种匿名骨架最多 5 个结构</text>
+<text x="603" y="440" fill="#53382e" font-size="17" font-weight="400">搜索期按 MP 已知配比与本轮结构排重</text>
+<text x="603" y="472" fill="#53382e" font-size="17" font-weight="400">1,000 个结构冻结后接入 5,000 条参考记录</text>
+<path d="M1049 240V266H726Q716 247 706 266H486V334" fill="none" stroke-width="2" stroke-linejoin="round" stroke="#a54829" stroke-dasharray="6 5" marker-end="url(#back)"/>
+<path d="M1049 266V334" fill="none" stroke-width="2" stroke-linejoin="round" stroke="#a54829" stroke-dasharray="6 5" marker-end="url(#back)"/>
+<path d="M406 337V266H115V243" fill="none" stroke-width="2" stroke-linejoin="round" stroke="#a54829" stroke-dasharray="6 5" marker-end="url(#back)"/>
+<path d="M716 337V243" fill="none" stroke-width="2" stroke-linejoin="round" stroke="#a54829" stroke-dasharray="6 5" marker-end="url(#back)"/>
+<text x="882.5" y="316" text-anchor="middle" fill="#a54829" font-size="13" font-weight="400">虚线仅传递搜索反馈，冻结前不读新颖性参考库</text>
+</g></svg>

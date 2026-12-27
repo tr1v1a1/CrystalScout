@@ -1,0 +1,535 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="description" content="CrystalScout 对称性约束晶体搜索报告。展示代理预筛、智能体决策、千结构盲评与候选晶胞。">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self' file:; connect-src 'none'; style-src 'self' file: 'unsafe-inline'; img-src 'self' file: data:; object-src 'none'; base-uri 'none'">
+  <title>CrystalScout · 对称性约束晶体搜索与智能体决策</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="assets/vendor/katex/katex.min.css">
+  <link rel="stylesheet" href="assets/blind.css">
+  <script defer src="data/baseline_v3.js"></script>
+  <script defer src="data/blind_cifs.js"></script>
+  <script defer src="data/blind-data.js"></script>
+  <script defer src="assets/vendor/katex/katex.min.js"></script>
+  <script defer src="assets/blind.js"></script>
+</head>
+<body>
+<header class="masthead">
+  <div class="bar">
+    <a class="wordmark" href="#overview">
+      <svg viewBox="0 0 40 40" width="30" height="30" aria-hidden="true">
+        <path d="M20 2 36 11 36 29 20 38 4 29 4 11ZM4 11l16 9 16-9M20 20v18M20 2v18L4 29m16-9 16 9"/>
+      </svg>CrystalScout
+    </a>
+    <button id="toggle" aria-controls="navigation" aria-expanded="false">目录</button>
+    <nav id="navigation" aria-label="报告栏目">
+      <button data-view="overview">结果与指标</button>
+      <button data-view="method">系统架构</button>
+      <button data-view="physics">理化特征</button>
+      <button data-view="experiments">实验对比</button>
+    </nav>
+  </div>
+</header>
+<main>
+  <section id="overview" aria-label="结果与指标">
+    <div class="hero">
+      <div class="hero-head">
+        <h1>CrystalScout</h1>
+        <p class="hero-sub">对称性约束与物理代理模型驱动的拓扑晶体搜索</p>
+      </div>
+      <div class="intro">
+        <p class="abstract-text">
+          晶体结构的组合空间随元素种类与可编辑位点数量迅速增长，而结构弛豫与性质评估的计算成本限制了大规模枚举搜索。如何在有限计算预算下识别最具潜力的候选结构，是高通量拓扑材料发现面临的重要挑战。
+        </p>
+
+        <p class="abstract-text">
+          我们提出 CrystalScout，一种结合晶体对称性、物理代理模型与智能体决策的材料搜索框架。该方法通过对称性约束下的元素替位、电荷补偿与有序扩胞生成候选结构，利用代理模型进行快速预筛，并引入智能体规划搜索路径、分配评估资源与优化候选选择。
+        </p>
+
+        <p class="abstract-text">
+          在涵盖 399 个母体晶体的对照实验中，CrystalScout 的最优策略在 <span data-stat="E"></span> 个有效导出结构中获得 <strong><span data-stat="T"></span></strong> 个严格拓扑 S.U.N. 候选（<strong><span data-stat="rateT"></span></strong>），较固定双路由基线增加 <strong><span data-stat="gain"></span> 个</strong>。进一步的消融实验表明，拓扑预筛对搜索效率具有重要贡献，而在相同备选集合下，大语言模型与最低静态能选择策略获得了相同的严格命中数。
+        </p>
+        <div class="links">
+          <a href="#definitions">指标定义 →</a>
+          <a href="#benchmark">基准对照 →</a>
+          <a href="#viewer">晶胞检视 →</a>
+        </div>
+      </div>
+      <figure class="breakdown">
+        <figcaption>严格拓扑 S.U.N. <span data-stat="rateT"></span></figcaption>
+        <div class="breakdown-total"><strong data-stat="T"></strong><span>/ <span data-stat="E"></span></span></div>
+        <div class="strict-mix">严格命中构成：TI/TCI <span data-stat="TI"></span> · TSM <span data-stat="TSM"></span></div>
+        <div class="breakdown-bottom">
+          <div class="class-title">全部 <span data-stat="E"></span> 个评估结构的保存胞分类</div>
+          <div class="composition" aria-hidden="true"></div>
+          <dl id="compositionKey" class="class-rows"></dl>
+        </div>
+      </figure>
+    </div>
+    <div class="kpi-grid" aria-label="连续会话选择策略的六项核心指标">
+      <article class="kpi">
+        <h3>有效交付结构 $E$</h3>
+        <div><strong data-stat="E"></strong> / <span data-stat="F"></span></div>
+        <p>有效导出率为 <span data-stat="exportRate"></span>，覆盖 <span data-stat="formulas"></span> 种约化化学式。普通 S.U.N. 命中 <span data-stat="S"></span> 个。</p>
+      </article>
+      <article class="kpi core">
+        <h3>严格拓扑 S.U.N. $T$ <small>核心指标</small></h3>
+        <div><strong data-stat="T"></strong>（<span data-stat="rateT"></span>）</div>
+        <p>通过质量、去重与新颖性检查，保存胞判为 TI/TCI <span data-stat="TI"></span> 个、TSM <span data-stat="TSM"></span> 个，共 <span data-stat="strictFormulas"></span> 种约化化学式。</p>
+      </article>
+      <article class="kpi">
+        <h3>深稳拓扑候选 $T_{\mathrm{deep}}$</h3>
+        <div><strong data-stat="deep"></strong>（<span data-stat="rateDeep"></span>）</div>
+        <p>严格命中中，$E_{\mathrm d}\le-25\,\mathrm{meV/atom}$ 的候选占 <span data-stat="shareDeep"></span>。浅稳候选共 <span data-stat="shallow"></span> 个。</p>
+      </article>
+      <article class="kpi">
+        <h3>高置信候选 $I$</h3>
+        <div><strong data-stat="I"></strong>（<span data-stat="rateI"></span>）</div>
+        <p>深稳且通过受力与双胞非平庸检查，其中 <span data-stat="dual"></span> 个在原胞与惯用胞下均判为 TI/TCI。</p>
+      </article>
+      <article class="kpi">
+        <h3>填充相容绝缘体候选 $\mathrm{TI}_{\mathrm{fill}}$</h3>
+        <div><strong data-stat="fill"></strong></div>
+        <p><span data-stat="TI"></span> 个严格 TI/TCI 命中均通过原胞电子填充检查。</p>
+      </article>
+      <article class="kpi">
+        <h3>低磁矩严格拓扑 $T_{\mathrm{low}\text{-}\mu}$</h3>
+        <div><strong data-stat="low"></strong></div>
+        <p>全部 <span data-stat="low"></span> 个严格命中的末态最大绝对位点磁矩均满足 $|\mu|_{\max}&lt;0.10\,\mu_{\mathrm B}$。</p>
+      </article>
+    </div>
+
+    <aside class="evaluation-protocol"
+           id="evaluation-protocol"
+           aria-labelledby="protocol-title">
+      <div class="protocol-heading" id="protocol-title">
+        评估协议
+        <span lang="en">Evaluation Protocol</span>
+      </div>
+      <p>
+        使用 CHGNet 0.4.2 进行结构弛豫与能量预测，以固定的 Materials Project（MP）相图为热力学参考，并使用 XBERT 对晶体进行 TI/TCI、TSM 和 Trivial 三分类。候选名单冻结后，使用 5,000 条参考记录核验组成与结构新颖性。
+      </p>
+      <p>
+        S.U.N. 分别表示稳定性（Stability）、唯一性（Uniqueness）与新颖性（Novelty）。严格拓扑 S.U.N. 进一步要求候选通过终态质量检查，且保存胞的拓扑预测为非平庸。
+      </p>
+      <p>
+        核心命中率以有效导出结构数为分母，本次共进行 <span data-stat="F"></span> 次正式评估，获得 <span data-stat="E"></span> 个有效导出结构。
+      </p>
+      <p class="protocol-note">
+        本报告中的稳定性与拓扑分类均基于代理模型预测，候选数量用于衡量给定评估基准下的搜索表现。
+      </p>
+    </aside>
+
+    <div id="benchmark" class="chapter">
+      <h2>基准对照与热力学分布</h2>
+      <p>六种策略使用同一基准集中的 399 个母体和随机种子 7，每组有效导出 1,000 个结构。曲线按有效导出顺序累计命中数，右表汇总 LLM 连续会话选择策略的全部导出结构。</p>
+      <div class="result-pair">
+        <figure class="panel">
+          <figcaption class="curve-title">六组累计命中曲线<small>每组 1,000 个导出</small></figcaption>
+          <div class="curves" id="heroCurve"></div>
+          <p class="note">横轴为有效导出序号，纵轴为累计命中数。连续会话选择策略较固定双路由基线多获得 42 个严格命中。</p>
+        </figure>
+        <div class="panel stats">
+          <table id="deliveryStats">
+            <caption>交付、多样性与拓扑产出</caption>
+            <tbody>
+              <tr><th scope="row">有效导出 / 正式评估</th><td><span data-stat="E"></span> / <span data-stat="F"></span>（<span data-stat="exportRate"></span>）</td></tr>
+              <tr><th scope="row">几何有效 / 组成有效</th><td><span data-stat="valid"></span> / <span data-stat="E"></span> · <span data-stat="compositionValid"></span> / <span data-stat="E"></span></td></tr>
+              <tr><th scope="row">约化化学式 / 双新颖</th><td><span data-stat="formulas"></span> 种 · <span data-stat="novel"></span> / <span data-stat="E"></span></td></tr>
+              <tr><th scope="row">普通 S.U.N. $S$</th><td><span data-stat="S"></span> / <span data-stat="E"></span>（<span data-stat="rateS"></span>）</td></tr>
+              <tr><th scope="row">严格拓扑 S.U.N. $T$</th><td><span data-stat="T"></span> / <span data-stat="E"></span>（<span data-stat="rateT"></span>）</td></tr>
+            </tbody>
+          </table>
+          <table id="energyStats">
+            <caption>有符号分解能 $E_{\mathrm d}$ 统计 <small>meV/atom</small></caption>
+            <tbody>
+              <tr><th scope="row">$E_{\mathrm d}\le -25$</th><td><span data-stat="below"></span> / <span data-stat="E"></span></td><th scope="row">均值</th><td><span data-stat="mean"></span></td></tr>
+              <tr><th scope="row">$E_{\mathrm d} &lt; 0$</th><td><span data-stat="negative"></span> / <span data-stat="E"></span></td><th scope="row">中位数</th><td><span data-stat="median"></span></td></tr>
+              <tr><th scope="row">$E_{\mathrm d} &lt; +30$</th><td><span data-stat="under30"></span> / <span data-stat="E"></span></td><th scope="row">总体标准差</th><td><span data-stat="std"></span></td></tr>
+              <tr><th scope="row">最小值</th><td><span data-stat="min"></span></td><th scope="row">最大值</th><td><span data-stat="max"></span></td></tr>
+            </tbody>
+          </table>
+          <p class="note">$E_{\mathrm d}&lt;+100$ 的结构为 <span data-stat="under100"></span> / <span data-stat="E"></span>（<span data-stat="rate100"></span>）。双新颖表示组成与结构均新颖。<a href="evidence/relaxation/results.json">原始结果</a></p>
+        </div>
+      </div>
+      <figure class="summary">
+        <figcaption>在相同导出数量下比较六种策略</figcaption>
+        <table id="benchmark-table">
+          <thead><tr><th>策略</th><th>正式评估 F / 有效导出 E</th><th>普通 S</th><th>严格拓扑 T（产率）</th><th>TI/TCI · TSM</th><th>高置信 I（双胞 TI/TCI）</th><th>上移凸包 J⁺</th><th>模型请求</th></tr></thead>
+          <tbody id="strategies"></tbody>
+        </table>
+        <p class="note">连续会话选择策略较热力学排序多获得 <span data-stat="gainEnergy"></span> 个严格命中，共发起 <span data-stat="calls"></span> 次请求，输入缓存命中率为 <span data-stat="cache"></span>。逐项对照与母体隔离结果见<a href="#experiments">实验对比页</a>。</p>
+      </figure>
+    </div>
+
+    <div id="definitions" class="chapter">
+      <h2>统一评估指标与物理判据</h2>
+      <p>S.U.N. 表示稳定性、唯一性和新颖性。以 $s,p,c$ 分别表示保存胞、原胞和惯用胞，$c_v$ 表示晶胞表示 $v$ 的预测类别，非平庸类别集合为 $\mathcal N=\{\mathrm{TI/TCI},\mathrm{TSM}\}$。能量和力的单位分别为 $\mathrm{meV/atom}$ 和 $\mathrm{eV/\text{\AA}}$。</p>
+      <div class="defs">
+        <article>
+          <h3>有效交付与普通 S.U.N.（$E, S$）</h3>
+          <p>有效交付数 $E$ 即有效导出数 $N$。$F=1{,}018$ 次正式评估得到 $E=1{,}000$ 个结构，导出率为 $98.23\%$。$v_i=1$ 表示通过终评的有效性检查，$n_i=1$ 表示相对参考库的组成与结构均新颖。</p>
+          <div class="equation">$$E = |\mathcal E|,\qquad S = |\{i \in \mathcal E : v_i n_i = 1,\ E_{\mathrm d,i} &lt; 0\}|$$</div>
+        </article>
+        <article class="def-core">
+          <h3>严格拓扑 S.U.N.（$T$）</h3>
+          <p>$Q_i=1$ 表示优化器广义最大力和末态最大原子力均小于 $0.10\,\mathrm{eV/\text{\AA}}$，且单点与弛豫的每原子能差不超过 $0.01\,\mathrm{meV/atom}$。$u_i=1$ 表示按序去重后保留。</p>
+          <div class="equation">$$T = |\{i \in \mathcal S : Q_i u_i = 1,\ c_{s,i} \in \mathcal N\}|$$</div>
+        </article>
+        <article>
+          <h3>深稳拓扑候选（$T_{\mathrm{deep}}$）</h3>
+          <p>严格命中中，<span data-stat="deep"></span> 个候选的 $E_{\mathrm d}$ 不高于 $-25\,\mathrm{meV/atom}$。另有 <span data-stat="shallow"></span> 个满足 $-25&lt;E_{\mathrm d}&lt;0$，归入浅稳区。</p>
+          <div class="equation">$$T_{\mathrm{deep}} = |\{i \in \mathcal T : E_{\mathrm d,i} \le -25\}|$$</div>
+        </article>
+        <article>
+          <h3>高置信候选（$I$）</h3>
+          <p>计入 $I$ 的深稳候选还须满足最大原子力 $f_{\max,i}\le0.05\,\mathrm{eV/\text{\AA}}$，原胞与惯用胞均判为非平庸，且惯用胞非平庸概率 $p_{c,i}\ge0.80$。两种晶胞的具体类别可以不同。</p>
+          <div class="equation">$$I = |\{i \in \mathcal T_{\mathrm{deep}} : f_{\max,i} \le 0.05,\ c_{p,i}, c_{c,i} \in \mathcal N,\ p_{c,i} \ge 0.80\}|$$</div>
+        </article>
+        <article>
+          <h3>填充相容绝缘体候选（$\mathrm{TI}_{\mathrm{fill}}$）</h3>
+          <p>$\phi_i=1$ 表示原胞电子数为偶数，且满足空间群允许的绝缘填充条件。<span data-stat="fill"></span> 个严格 TI/TCI 命中均通过名单冻结后的电子填充诊断。</p>
+          <div class="equation">$$\mathrm{TI}_{\mathrm{fill}} = |\{i \in \mathcal T : c_{s,i} = \mathrm{TI/TCI},\ \phi_i = 1\}|$$</div>
+        </article>
+        <article>
+          <h3>低磁矩严格拓扑（$T_{\mathrm{low}\text{-}\mu}$）</h3>
+          <p>按弛豫终态的最大绝对位点磁矩筛选严格命中。另按约化化学式统计，联合凸包保留 <span data-stat="J"></span> 种，候选能量上移 $+24.51\,\mathrm{meV/atom}$ 后保留 <span data-stat="Jshift"></span> 种。</p>
+          <div class="equation">$$T_{\mathrm{low}\text{-}\mu} = |\{i \in \mathcal T : |\mu|_{\max,i} &lt; 0.10\,\mu_{\mathrm B}\}|$$</div>
+        </article>
+      </div>
+      <p class="callout">全部指标基于冻结的代理评估记录。预筛与终评共用 CHGNet 和 XBERT，搜索可能优先保留代理评分偏高的结构。这种选择偏差限制了结果向其他母体或评估模型的推广。</p>
+    </div>
+
+    <div id="candidates" class="chapter">
+      <h2 id="viewer">候选结构检索与三维晶胞检视</h2>
+      <p>检索连续会话选择策略得到的 1,000 个有效导出结构。可按化学式、候选编号、母体编号或空间群筛选，选择一行即可旋转查看弛豫终态并下载 CIF。<button id="example" class="text-button">查看 Hf<sub>2</sub>AlN 示例</button></p>
+      <form id="filters">
+        <label class="search">检索<input type="search" id="query" placeholder="化学式、编号、母体或空间群"></label>
+        <label>保存胞分类<select id="label"><option value="">所有类别</option><option value="TI_or_TCI">TI/TCI</option><option>TSM</option><option value="trivial">Trivial（平庸）</option></select></label>
+        <label>编辑方式<select id="route"><option value="">全部方式</option><option value="local">局部替位</option><option value="ordered_2x_shortest">最短轴扩胞</option></select></label>
+        <label>命中集合<select id="level"><option value="">全部候选</option><option value="S">S · 普通</option><option value="T">T · 严格拓扑</option><option value="deep">T_deep · 深稳拓扑</option><option value="I">I · 高置信</option><option value="J">J · 联合凸包</option><option value="Jshift">J⁺ · 能量上移</option><option value="dual_I">双胞均判 TI/TCI</option><option value="swap">替换后导出</option><option value="denseShift">J⁺ 参考相充足</option><option value="noPair">再排除同族共存</option></select></label>
+        <label>所含元素<select id="element"><option value="">全部元素</option></select></label>
+        <label>电子诊断<select id="tier"><option value="">全部诊断</option></select></label>
+        <label>排序<select id="sort"><option value="">导出顺序</option><option value="mp">分解能升序</option><option value="force">最大力升序</option><option value="moment">磁矩升序</option></select></label>
+        <div class="filter-actions"><button type="reset">重置</button><button type="button" id="export" class="primary">导出 CSV</button></div>
+      </form>
+      <table id="catalog" aria-label="候选结构与末态物理量">
+        <thead><tr><th>化学式</th><th>编号</th><th>母体</th><th>空间群</th><th>保存胞</th><th>分解能<small>meV/atom</small></th><th>最大力<small>eV/Å</small></th><th>磁矩<small>$\mu_{\mathrm B}$</small></th><th>命中标记</th></tr></thead>
+        <tbody id="results"></tbody>
+      </table>
+      <div class="pages"><span id="range" aria-live="polite"></span><button id="prev">上一页</button><span id="page"></span><button id="next">下一页</button></div>
+      <p class="note">表中物理量取自弛豫终态，磁矩为最大绝对位点磁矩。命中标记显示通过的最严一级，CSV 导出全部筛选结果及完整标记。</p>
+      <div id="inspector" class="panel">
+        <div class="bandhead">
+          <h3 id="formula" aria-live="polite"></h3>
+          <button class="primary" id="download">下载 CIF</button>
+        </div>
+        <p class="note" id="identity"></p>
+        <div class="facts" id="facts"></div>
+        <div class="structure">
+          <div>
+            <canvas id="cell" tabindex="0" aria-label="拖动或使用方向键旋转弛豫末态晶胞"></canvas>
+            <div id="legend"></div>
+            <div class="cell-guide"><button id="resetView">复位视角</button><span>拖动或按方向键旋转，球径仅作示意</span></div>
+          </div>
+          <div>
+            <h4>晶格矢量 / Å</h4>
+            <div id="lattice"></div>
+            <h4>分数坐标</h4>
+            <div id="coords" tabindex="0" aria-label="保存胞各位点的分数坐标"></div>
+          </div>
+        </div>
+        <div id="trace"></div>
+        <p class="note">CIF 以 P1 逐位点列出原子。空间群号由弛豫末态确定，距离容差为 $0.10\ \text{\AA}$。</p>
+      </div>
+    </div>
+  </section>
+
+  <section id="method" hidden>
+    <h1>系统架构</h1>
+    <p class="lead">CrystalScout 由对称性算子执行晶体编辑，代理模型评估候选，智能体依据反馈分配搜索预算。大语言模型可参与宏观规划或从静态分解能较高的候选中择优。姐妹项目 CrystalEditor 则由模型直接编写并修订晶体编辑程序。</p>
+    <figure id="flow">
+      <figcaption>路由调度、算子编辑与代理预筛 <small>基准集含 399 个可编辑母体，每组有效导出 1,000 个结构</small></figcaption>
+      <picture>
+        <source media="(max-width: 800px)" srcset="assets/architecture-mobile.svg">
+        <img src="assets/architecture.svg" alt="智能体分配搜索路线，对称性算子编辑晶体结构，代理模型预筛候选，语言模型在连续会话中选择候选，名单冻结后独立盲评。">
+      </picture>
+    </figure>
+
+    <div class="chapter">
+      <h2>候选筛选与搜索决策机制</h2>
+      <p>对称性算子生成候选结构。固定双路由基线按既定规则分配评估名额，宏观规划策略可调整搜索路线。连续会话选择策略只在同批次的合格备选结构中择优。</p>
+      <div class="module-list">
+        <article class="panel">
+          <h3>确定性双路由调度</h3>
+          <code class="path">runtime/src/agent</code>
+          <p>默认全库搜索从 2,320 个母体中筛出 1,879 个可编辑母体。基准集包含 399 个可编辑母体，每轮最多提交 40 个结构进行评估。固定双路由基线将名额均分给局部替位与最短轴有序扩胞。若一条路线的候选用尽，剩余名额由另一条路线补足。</p>
+        </article>
+        <article class="panel">
+          <h3>连续会话选择策略</h3>
+          <code class="path">runtime/src/llm</code>
+          <p>保留低能候选和所有静态分解能非正的候选。对于静态分解能较高且可替换的候选，语言模型在原结构和备选结构之间择一。会话保留近期选择和物理反馈，超出长度限制时按整轮移除早期记录。</p>
+        </article>
+        <article class="panel">
+          <h3>开放目标编译</h3>
+          <code class="path">runtime/src/tools</code>
+          <p>目标编译器区分母体偏好与终态要求。组成约束在枚举时检查，空间群和配位约束在生成结构后检查。首次通过校验的终态目标保持固定。</p>
+          <p>离线时复用已校验的编辑方案。只有显式启用在线模式后，模型才会编译新目标。<a href="SEARCH.md">运行条件与预算</a></p>
+        </article>
+        <article class="panel">
+          <h3>六个宏观规划工具</h3>
+          <code class="path">runtime/src/tools</code>
+          <p>开放目标下，规划器可依据候选供给和物理反馈选择母体、路线与排序策略。</p>
+          <dl class="functions">
+            <div><dt>母体检索</dt><dd>按条件查找可编辑母体</dd></div>
+            <div><dt>路线试探</dt><dd>抽查可行的结构编辑</dd></div>
+            <div><dt>目标编译</dt><dd>将目标转成编辑规则</dd></div>
+            <div><dt>进度检查</dt><dd>查看剩余候选结构</dd></div>
+            <div><dt>策略设置</dt><dd>选择候选排序方式</dd></div>
+            <div><dt>路线执行</dt><dd>校验路线与评估预算</dd></div>
+          </dl>
+        </article>
+      </div>
+    </div>
+
+    <div class="chapter">
+      <h2>结构编辑、代理预筛与骨架配额</h2>
+      <p>候选结构在提交正式评估前接受几何、化学与代理预测检查。正在评估的结构暂占骨架名额，弛豫结束后按实际接纳结果更新配额。</p>
+      <div class="module-list">
+        <article class="panel">
+          <h3>对称等价位点与电荷补偿</h3>
+          <code class="path">runtime/src/physics</code>
+          <p>单点替位允许局部对称性降低。若要保持母体空间群 $G$，须同时替换同一组内的全部 Wyckoff 等价位点。异价协同替位还要求两组等价位点的形式电荷变化相互抵消。其中 $\mathbf r$ 为分数坐标，$g$ 为空间群操作。</p>
+          <div class="equation">$$\mathcal O(\mathbf r)=\{g\mathbf r\bmod 1\mid g\in G\}.$$</div>
+        </article>
+        <article class="panel">
+          <h3>化学约束与静态预筛</h3>
+          <code class="path">runtime/src/physics</code>
+          <p>异价协同替位检查电荷补偿，预测为 TI/TCI 的候选检查原胞电子填充。静态代理评估进一步限制最大绝对位点磁矩和相对 MP 的分解能。</p>
+          <div class="equation">$$\begin{aligned}
+            \max_s|\mu_s|&amp;&lt;0.10\ \mu_{\mathrm B},\\
+            E_{\mathrm d}^{\mathrm{static}}&amp;\le 200\ \mathrm{meV/atom}.
+          \end{aligned}$$</div>
+        </article>
+        <article class="panel">
+          <h3>母体谱系与跨批次骨架配额</h3>
+          <code class="path">runtime/src/memory</code>
+          <p>系统分别记录原始结构、输入结构与弛豫末态的匿名骨架占用。对表示 $v$，$c_v$ 为已接纳数，$h_v$ 为正在评估的结构预留的名额数。从配额上限中扣除三种表示中的最大占用量，即为剩余名额，最低为零。</p>
+          <div class="equation">$$R=\max\{0,\,5-\max_v(c_v+h_v)\}.$$</div>
+        </article>
+        <article class="panel">
+          <h3>并行弛豫与物理反馈</h3>
+          <code class="path">runtime/src/physics</code>
+          <p>通过拓扑预筛与联合凸包检查后，多个常驻进程复用 CHGNet，并行弛豫候选结构。调度器据此更新竞争相、去重记录与骨架配额。临时预留释放后，尚未尝试的编辑可继续参与调度。</p>
+        </article>
+      </div>
+    </div>
+
+    <div class="chapter">
+      <h2>搜索与终评的数据隔离</h2>
+      <p>只有在导出名单冻结后，系统才读取新颖性参考库。终评发现与参考记录重合的结构仍计入有效导出数，不另选结构补足。</p>
+      <div class="module-list">
+        <article class="panel">
+          <h3>搜索期隔离</h3>
+          <code class="path">runtime/src/agent</code>
+          <p>搜索采用 154,718 条 MP 参考相及 105,583 种约化配比。在 399 个母体上运行六种策略时，系统未读取新颖性参考库、开发先例或带隙模型。MP 表外的 147 个参考配比仅在终评时可见。</p>
+        </article>
+        <article class="panel">
+          <h3>保存胞分类与双胞复核</h3>
+          <code class="path">runtime/src/physics/evaluation</code>
+          <p>名单冻结后，评估器核验组成与结构新颖性。严格命中使用保存胞分类，高置信筛选另要求原胞与惯用胞均判为非平庸。两种晶胞的具体类别可以不同。<a href="#definitions">查看统一评估指标</a></p>
+        </article>
+      </div>
+    </div>
+  </section>
+
+  <section id="physics" hidden>
+    <h1>理化特征</h1>
+    <p class="lead">连续会话选择策略得到的 1,000 个弛豫末态覆盖 61 种元素和 316 个匿名骨架簇。以下分别检查电子填充、局域磁矩与几何、相竞争和晶胞表示。</p>
+    <figure class="panel composition-plot">
+      <figcaption>元素在末态中的出现频次 <small>每个结构对同一元素只计一次</small></figcaption>
+      <div id="elements" aria-label="按元素查看所含结构"></div>
+      <p class="note">62 种允许元素中有 61 种出现在末态，仅 Fe 未出现。按组分数统计，四元 462、三元 439、五元 57、二元 40、六元 2 个。点击元素可筛选对应<a href="#candidates">候选结构</a>。</p>
+    </figure>
+
+    <article class="diagnosis">
+      <div>
+        <h2>电子填充与价态平衡</h2>
+        <p>时间反演对称的非磁自旋-$1/2$ 体系要求绝缘态具有偶数原胞电子填充，空间群还可施加额外约束。异价协同替位要求两组对称等价位点的形式电荷变化相消。其中 $n_s$ 为元素原子数，$Z_s$ 为原子序数，$m_i$ 为各组的等价位点数，$\Delta q_i$ 为单个位点的形式电荷变化。</p>
+        <div class="equation">$$\nu = \sum_s n_s Z_s \in 2\mathbb Z$$</div>
+        <div class="equation">$$m_1 \Delta q_1 + m_2 \Delta q_2 = 0$$</div>
+        <p>417 个严格 TI/TCI 命中均通过电子填充检查。联合凸包的 743 种化学式中，649 种为偶电子，其中 179 种可按常用或扩展价态配平。</p>
+      </div>
+      <figure class="panel">
+        <figcaption>联合凸包化学式的电子诊断 <small>743 种约化化学式</small></figcaption>
+        <div id="tiers"></div>
+        <p class="note">94 种化学式的原胞电子数为奇数。另 649 种按常用与扩展价态依次检查，四类结果互斥。偶数填充和形式电荷平衡均不能单独确定带隙。</p>
+      </figure>
+    </article>
+
+    <article class="diagnosis">
+      <div>
+        <h2>局域磁矩与几何完整性</h2>
+        <p>局域磁矩用于判断非磁拓扑分类器的适用范围。每原子体积 $V/N$ 限制母体起点，弛豫后另检查周期近邻图连通所需的最小截断距离 $d_{\mathrm{conn}}$。</p>
+        <div class="equation">$$|\mu|_{\max} &lt; 0.10\ \mu_{\mathrm B},\quad V/N \in [5, 38]\ \text{\AA}^3/\mathrm{atom},\quad d_{\mathrm{conn}} \le 6\ \text{\AA}$$</div>
+        <p>弛豫后，<strong>999 / 1,000</strong> 个结构满足低磁矩条件，周期近邻图连通率为 <strong>100%</strong>。逐结构最短原子间距的中位数为 $2.511\,\text{\AA}$，最小值为 $1.402\,\text{\AA}$。每原子体积在 $15$–$25\,\text{\AA}^3/\mathrm{atom}$ 之间的结构有 728 个（72.8%）。</p>
+      </div>
+      <figure class="panel">
+        <figcaption>弛豫后的每原子体积 <small>1,000 个末态 · $\text{\AA}^3/\mathrm{atom}$</small></figcaption>
+        <div id="volumes"></div>
+        <p class="note" id="moments"></p>
+      </figure>
+    </article>
+
+    <article class="diagnosis">
+      <div>
+        <h2>相竞争与能量扰动</h2>
+        <p>为考察候选能量偏差对相竞争的影响，固定 154,718 条 MP 参考相，将 1,000 个候选的能量统一上移 $\Delta$。令候选的 $z_j=1$，参考相的 $z_j=0$，凸包距离容差为 $10^{-7}\,\mathrm{eV/atom}$。</p>
+        <div class="equation">$$\begin{aligned}
+          e_j'&amp;=e_j+z_j\Delta,\\
+          \widehat e_i(\Delta)&amp;=\min_{\boldsymbol\lambda}\sum_j\lambda_j e_j',\\
+          \sum_j\lambda_j\mathbf{x}_j&amp;=\mathbf{x}_i,\quad \sum_j\lambda_j=1,\quad\lambda_j\ge 0,\\
+          d_i(\Delta)&amp;=e_i'-\widehat e_i(\Delta).
+        \end{aligned}$$</div>
+        <p>按约化化学式去重，能量上移 $+24.51\,\mathrm{meV/atom}$ 后，保留数从 $J=743$ 降至 $J^+=414$。排除 MP 已知化合物配比不足 3 个的体系后保留 407 种，再排除共含 Zr/Hf、Pd/Pt 或 Rh/Ir 的配方后剩 349 种。</p>
+      </div>
+      <figure class="panel">
+        <figcaption>相竞争筛选的保留数 <small>从 $J$ 开始按约化化学式计数</small></figcaption>
+        <div id="funnel"></div>
+        <p class="note">$I$ 与 $J$ 分别从 $T$ 中筛选。联合凸包还检查低磁矩及绝缘体预测的电子填充相容性。能量上移用于检验系统误差敏感性。</p>
+      </figure>
+    </article>
+
+    <article class="diagnosis">
+      <div>
+        <h2>晶胞表示与骨架覆盖</h2>
+        <p>对 Niggli 约化后的匿名骨架聚类并限制每簇名额，控制候选向少数原型集中。原胞与惯用胞的预测差异用于检查分类对晶胞表示的敏感性。</p>
+        <div class="equation">$$\delta_{\mathrm{lat}} = 0.15,\quad \delta_{\mathrm{site}} = 0.20,\quad \delta_{\angle} = 5^\circ,\quad \text{每簇上限 } 5\text{ 个结构}$$</div>
+        <p>399 个可编辑母体覆盖 281 簇，弛豫末态覆盖 <strong>316 簇</strong>。严格拓扑、高置信与联合凸包候选分别覆盖 275、175 和 262 簇。</p>
+        <p>两种晶胞在 <strong>965 / 1,000</strong> 个末态上分类相同（96.5%），另有 35 个分类不同。空间群识别容差从 $0.10$ 收紧至 $0.01\,\text{\AA}$ 后，两种晶胞均判为 TI/TCI 的 <strong>187 个</strong>高置信候选仍全部满足填充条件。</p>
+      </div>
+      <figure class="panel">
+        <figcaption>拓扑预测的表示依赖性 <small>行为原胞，列为惯用胞 · 1,000 个末态</small></figcaption>
+        <div id="matrix"></div>
+      </figure>
+    </article>
+    <p class="source-links"><a href="docs/methods.md">判据与诊断方法</a><a href="evidence/convex_hull/phase_verification.json">联合凸包记录</a><a href="evidence/topology/dual_cells.json">双晶胞分类</a></p>
+  </section>
+
+  <section id="experiments" hidden>
+    <h1>实验对比</h1>
+    <p class="lead">在 399 个母体的基准集上，连续会话选择策略比固定双路由基线多获得 42 个严格命中（832 对 790）。固定此前的搜索过程后，在 161 组相同备选中，最低静态能规则与语言模型均有 106 组命中。两项实验分别比较完整搜索和单次选择的结果。</p>
+    <div class="comparison-visuals">
+      <figure class="panel">
+        <figcaption>各策略的最终命中数</figcaption>
+        <div class="switches" id="groupMetric" aria-label="对照指标"></div>
+        <div id="armBars"></div>
+        <p id="groupSummary" class="note"></p>
+      </figure>
+      <figure class="panel">
+        <figcaption>相同导出量下的累计命中</figcaption>
+        <div class="curves" id="experimentCurve"></div>
+      </figure>
+    </div>
+    <p class="note">六组共用随机种子 7。400 个无标签母体中有 399 个可编辑，各组有效导出 1,000 个结构。<a href="#definitions">核对指标定义</a></p>
+
+    <div class="chapter">
+      <h2>六种策略在 399 个母体基准集上的表现</h2>
+      <p>固定双路由基线将评估名额分配给局部替位和最短轴有序扩胞。连续会话选择策略沿用这两条路线，仅对静态分解能较高且有合格备选的候选进行替换。宏观规划策略可根据反馈调整路线。</p>
+      <table id="comparison" aria-label="六种策略在 399 个母体基准集上的完整运行结果">
+        <thead><tr><th>策略</th><th>正式评估 F</th><th>有效导出 E</th><th>S</th><th>T</th><th>TSM</th><th>TI/TCI</th><th>I</th><th>双胞 TI/TCI</th><th>簇数 E / T / I</th><th>J</th><th>J⁺</th><th>请求</th></tr></thead>
+        <tbody id="panels"></tbody>
+      </table>
+      <p class="note">TSM 与 TI/TCI 按严格命中的保存胞分类统计。双胞 TI/TCI 指高置信候选中原胞与惯用胞均判为 TI/TCI 的结构。</p>
+      <p>连续会话选择策略比固定双路由基线多获得 45 个 $S$ 和 17 个 $I$，但 $T$ 与 $I$ 的骨架覆盖各少 4 簇。全代理局部编辑同样得到 438 个 $I$，其 $J^+$ 多保留 10 种化学式。</p>
+      <p class="callout">若只统计前 1,000 次正式评估，连续会话选择策略有效导出 982 个结构，$S/T/I$ 为 850 / 816 / 425。完整搜索共进行 28 轮、1,018 次正式评估。最终导出的结构中，局部替位产生 724 个，扩胞产生 276 个。</p>
+    </div>
+
+    <div id="attribution" class="chapter">
+      <h2>161 组相同备选的逐项对照</h2>
+      <p>每个子批次按静态分解能排序，只检查分解能最高的 30%（数量向下取整）。其中，只有静态分解能为正且有合格备选的候选可以替换。换入的结构不再作为后续编辑的母体。</p>
+      <div class="counts">
+        <div><strong>794</strong><p>直接保留的候选数。742 个低能候选与 690 个静态分解能非正的候选取并集。</p></div>
+        <div><strong>161</strong><p>可逐项比较的备选组数。各组的备选互不重叠，每组从原候选与合格备选中选一个结构。</p></div>
+        <div><strong>87</strong><p>语言模型选择替换原候选的组数，另有 74 组保留原选择。</p></div>
+      </div>
+      <div class="paired-review">
+        <figure class="panel">
+          <figcaption>三种选择方法在相同备选组中的命中数</figcaption>
+          <div class="switches" id="voteMode" aria-label="逐项比较范围">
+            <button data-pool="all">全部备选 161 组</button>
+            <button data-pool="diff">最低静态能与语言模型选择不同的 14 组</button>
+            <button data-pool="rescue">被替换结构弛豫后分解能为正的 56 组</button>
+          </div>
+          <div id="voteTable"></div>
+        </figure>
+        <div>
+          <p>在全部备选组中，固定双路由基线获得 62 个严格命中，最低静态能规则（min-E）与语言模型均获得 106 个。后两种方法在 14 组中选择不同，其中 12 组的高置信判定相同，语言模型净增 2 个高置信候选。</p>
+          <p>87 次替换中，56 个原候选弛豫后的分解能为正。对应替代结构贡献 48 个 $S$、48 个 $T$ 和 21 个 $I$。</p>
+        </div>
+      </div>
+      <p class="callout">逐项对照固定了此前的搜索过程与各组备选结构，没有让三种选择方法分别开展后续搜索。因此，完整运行多出的 42 个严格命中不能单独归因于语言模型。</p>
+    </div>
+
+    <div class="chapter">
+      <h2>母体隔离与全库消融</h2>
+      <p>历史三折将 1,879 个可编辑母体分为互斥子集，与 813 个留出母体隔离。各折按实际导出数计算严格命中率，等权均值与样本标准差为 $65.84\%\pm1.47\%$。</p>
+      <p>全库确定性搜索的完整配置获得 790 个严格命中和 487 个高置信候选。关闭拓扑预筛后，严格命中降至 <strong>454</strong> 个，进一步限定为单点替位后降至 <strong>226</strong> 个。</p>
+      <div class="split-tables">
+        <figure>
+          <figcaption>三折母体隔离 <small>各折单独结算</small></figcaption>
+          <table aria-label="历史三折的种子及有效导出数">
+            <thead><tr><th>种子</th><th>母体</th><th>导出</th><th>S</th><th>T</th><th>I</th><th>末态簇</th></tr></thead>
+            <tbody>
+              <tr><td>101</td><td>627</td><td>911</td><td>635</td><td>585</td><td>321</td><td>208</td></tr>
+              <tr><td>202</td><td>626</td><td>933</td><td>664</td><td>618</td><td>316</td><td>203</td></tr>
+              <tr><td>303</td><td>626</td><td>923</td><td>662</td><td>619</td><td>317</td><td>212</td></tr>
+            </tbody>
+          </table>
+          <p class="note">各折路线耗尽即停。合并去重后得到 2,606 个末态、1,711 个严格命中和 410 个骨架簇。母体子集与随机种子同时变化，无法单独估计种子效应。</p>
+        </figure>
+        <figure>
+          <figcaption>全库消融 <small>每组 1,000 个有效导出</small></figcaption>
+          <table aria-label="六组全库消融">
+            <thead><tr><th>配置</th><th>S</th><th>T</th><th>I</th></tr></thead>
+            <tbody>
+              <tr><td>完整配置</td><td>856</td><td>790</td><td>487</td></tr>
+              <tr><td>仅单点替位</td><td>765</td><td>674</td><td>244</td></tr>
+              <tr><td>关闭拓扑预筛</td><td>980</td><td>454</td><td>267</td></tr>
+              <tr><td>仅单点替位且关闭拓扑预筛</td><td>974</td><td>226</td><td>81</td></tr>
+              <tr><td>随机排序</td><td>640</td><td>585</td><td>302</td></tr>
+              <tr><td>早期物理配置</td><td>792</td><td>735</td><td>310</td></tr>
+            </tbody>
+          </table>
+          <p class="note">关闭拓扑预筛时，放行静态平庸类，并移除拓扑置信度对排序和评估名额分配的影响。预测异常、磁矩、能量与电子填充检查继续执行。</p>
+          <p class="note">全库完整配置未调用语言模型，1,023 次正式评估覆盖 361 个末态骨架簇。该配置与 399 个母体基准集上的固定双路由基线均获得 790 个严格命中，两项实验的母体范围和搜索配置不同。<a href="scripts/REPRODUCTION.md">公开计数与核验范围</a></p>
+        </figure>
+      </div>
+    </div>
+
+    <div id="requests" class="chapter">
+      <h2>连续会话的输入缓存与计算开销</h2>
+      <p>67 个子批次中有 41 个发起模型请求，全部通过约束校验。第 25 次请求前进行了一次整轮上下文压缩。</p>
+      <figure class="panel">
+        <figcaption>每次请求的输入词元数 <small class="key"><span>缓存命中</span><span>未命中</span></small></figcaption>
+        <div class="history">
+          <div id="postScale" aria-hidden="true"></div>
+          <div id="postBars"></div>
+          <div id="postTicks" aria-hidden="true"></div>
+        </div>
+        <input type="range" id="postIndex" aria-label="请求序号" min="1" max="41" value="25">
+        <output id="postDetail" for="postIndex"></output>
+      </figure>
+      <p>以第 $k$ 次请求的输入词元数 $u_k$ 和缓存命中词元数 $h_k$ 计算加权缓存命中率。</p>
+      <div class="equation">$$r_{\mathrm{cache}} = \frac{\sum_{k=1}^{41} h_k}{\sum_{k=1}^{41} u_k} = \frac{320\,428}{350\,947} \simeq 91.30\%.$$</div>
+      <p id="billing"></p>
+      <p>完整运行耗时 108.13 分钟，其中终评 26.51 分钟。每小时约导出 555 个结构，获得 462 个严格命中。单次运行无法分离缓存机制对总耗时的贡献。</p>
+    </div>
+    <p class="source-links"><a href="data/baseline_v3.js">曲线与选择记录</a><a href="SEARCH.md">各组配置与预算</a><a href="result.json">盲评汇总</a></p>
+  </section>
+</main>
+<footer><div><span>CrystalScout · Offline Research Report</span><a href="#overview">回到结果</a></div></footer>
+</body>
+</html>

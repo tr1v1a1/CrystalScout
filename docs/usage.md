@@ -140,7 +140,7 @@ bash generate.sh --search --goal "$goal" --run-dir runs/goal-offline
 python3 scripts/export_blind_report.py --full "$FULL_RUN" --attribution "$CONTROL_RUNS" --astra "$PLANNER_RUN" --output "$EXPORT_DIR"
 ```
 
-导出器从六组记录逐行重建曲线，核对输入、弛豫末态、原胞与惯用胞分类和 CIF。有 5 个严格命中的惯用胞非平庸概率与加严筛选表相差小于 10⁻⁷，分类及 0.80 阈值判定均一致。展示值取原胞与惯用胞分类表。
+导出器从六组记录逐行重建曲线，核对输入、弛豫末态、原胞与惯用胞分类和 CIF。有 5 个严格命中的惯用胞非平庸概率与高置信候选筛选表相差小于 10⁻⁷，分类及 0.80 阈值判定均一致。展示值取原胞与惯用胞分类表。
 
 固定双路由混合基线使用 `bash generate.sh --search --r4-panel 1000 --run-dir runs/panel-fixed`。目标也可设为 80 或 200。仅在接受模型费用后另选新目录，显式增加 `--live` 启用高能尾部连续会话复核。`--r4-panel` 与 `--goal`、`--panel-pilot` 互斥。两种配置都执行真实物理计算，结果会受硬件、缓存及在线选择影响。详见[复核范围与预算](../SEARCH.md#固定双路由与高能尾部复核)。
 
