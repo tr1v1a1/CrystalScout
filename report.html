@@ -109,7 +109,7 @@
         <span lang="en">Evaluation Protocol</span>
       </div>
       <p>
-        使用 CHGNet 0.4.2 进行结构弛豫与能量预测，以固定的 Materials Project（MP）相图为热力学参考，并使用 XBERT 对晶体进行 TI/TCI、TSM 和 Trivial 三分类。候选名单冻结后，使用 5,000 条参考记录核验组成与结构新颖性。
+        结构弛豫与能量预测使用 chgnet 0.4.2 软件包中的 CHGNet 0.3.0（MPtrj）预训练权重。热力学参考为固定的 Materials Project（MP）相图。XBERT 将晶体分为 TI/TCI、TSM 和 Trivial 三类。候选名单冻结后，使用 5,000 条参考记录核验组成与结构新颖性。
       </p>
       <p>
         S.U.N. 分别表示稳定性（Stability）、唯一性（Uniqueness）与新颖性（Novelty）。严格拓扑 S.U.N. 进一步要求候选通过终态质量检查，且保存胞的拓扑预测为非平庸。
@@ -190,7 +190,7 @@
         </article>
         <article>
           <h3>填充相容绝缘体候选（$\mathrm{TI}_{\mathrm{fill}}$）</h3>
-          <p>$\phi_i=1$ 表示原胞电子数为偶数，且满足空间群允许的绝缘填充条件。<span data-stat="fill"></span> 个严格 TI/TCI 命中均通过名单冻结后的电子填充诊断。</p>
+          <p>$\phi_i=1$ 表示在 $0.10$ 和 $0.01\,\text{\AA}$ 两种距离容差下，原胞电子数均为偶数且满足相应空间群的绝缘填充条件。<span data-stat="fill"></span> 个严格 TI/TCI 命中均通过名单冻结后的电子填充诊断。</p>
           <div class="equation">$$\mathrm{TI}_{\mathrm{fill}} = |\{i \in \mathcal T : c_{s,i} = \mathrm{TI/TCI},\ \phi_i = 1\}|$$</div>
         </article>
         <article>
@@ -398,7 +398,7 @@
       <figure class="panel">
         <figcaption>相竞争筛选的保留数 <small>从 $J$ 开始按约化化学式计数</small></figcaption>
         <div id="funnel"></div>
-        <p class="note">$I$ 与 $J$ 分别从 $T$ 中筛选。联合凸包还检查低磁矩及绝缘体预测的电子填充相容性。能量上移用于检验系统误差敏感性。</p>
+        <p class="note">联合凸包筛选还要求低磁矩，并检查绝缘体预测的填充相容性。$I$ 与 $J^+$ 互不包含。按候选编号比较，379 个结构同时通过，59 个仅通过 $I$，35 个仅通过 $J^+$。能量上移用于检验系统误差敏感性。</p>
       </figure>
     </article>
 
@@ -408,7 +408,7 @@
         <p>对 Niggli 约化后的匿名骨架聚类并限制每簇名额，控制候选向少数原型集中。原胞与惯用胞的预测差异用于检查分类对晶胞表示的敏感性。</p>
         <div class="equation">$$\delta_{\mathrm{lat}} = 0.15,\quad \delta_{\mathrm{site}} = 0.20,\quad \delta_{\angle} = 5^\circ,\quad \text{每簇上限 } 5\text{ 个结构}$$</div>
         <p>399 个可编辑母体覆盖 281 簇，弛豫末态覆盖 <strong>316 簇</strong>。严格拓扑、高置信与联合凸包候选分别覆盖 275、175 和 262 簇。</p>
-        <p>两种晶胞在 <strong>965 / 1,000</strong> 个末态上分类相同（96.5%），另有 35 个分类不同。空间群识别容差从 $0.10$ 收紧至 $0.01\,\text{\AA}$ 后，两种晶胞均判为 TI/TCI 的 <strong>187 个</strong>高置信候选仍全部满足填充条件。</p>
+        <p>两种晶胞在 <strong>965 / 1,000</strong> 个末态上分类相同（96.5%），另有 35 个分类不同。两种晶胞均判为 TI/TCI 的 <strong>187 个</strong>高置信候选，在 $0.10$ 和 $0.01\,\text{\AA}$ 两种空间群识别容差下均满足填充条件。</p>
       </div>
       <figure class="panel">
         <figcaption>拓扑预测的表示依赖性 <small>行为原胞，列为惯用胞 · 1,000 个末态</small></figcaption>
@@ -433,7 +433,7 @@
         <div class="curves" id="experimentCurve"></div>
       </figure>
     </div>
-    <p class="note">六组共用随机种子 7。400 个无标签母体中有 399 个可编辑，各组有效导出 1,000 个结构。<a href="#definitions">核对指标定义</a></p>
+    <p class="note">六组共用随机种子 7。搜索只读取 400 个母体的编号与结构，其中 399 个满足编辑条件。各组有效导出 1,000 个结构。<a href="#definitions">核对指标定义</a></p>
 
     <div class="chapter">
       <h2>六种策略在 399 个母体基准集上的表现</h2>
@@ -488,7 +488,7 @@
               <tr><td>303</td><td>626</td><td>923</td><td>662</td><td>619</td><td>317</td><td>212</td></tr>
             </tbody>
           </table>
-          <p class="note">各折路线耗尽即停。合并去重后得到 2,606 个末态、1,711 个严格命中和 410 个骨架簇。母体子集与随机种子同时变化，无法单独估计种子效应。</p>
+          <p class="note">各折路线耗尽即停。历史记录报告合并去重后有 2,606 个末态、1,711 个严格命中和 410 个骨架簇。公开计数可复算逐折命中率，无法独立核验跨折去重。母体子集与随机种子同时变化，无法单独估计种子效应。</p>
         </figure>
         <figure>
           <figcaption>全库消融 <small>每组 1,000 个有效导出</small></figcaption>
@@ -504,7 +504,7 @@
             </tbody>
           </table>
           <p class="note">关闭拓扑预筛时，放行静态平庸类，并移除拓扑置信度对排序和评估名额分配的影响。预测异常、磁矩、能量与电子填充检查继续执行。</p>
-          <p class="note">全库完整配置未调用语言模型，1,023 次正式评估覆盖 361 个末态骨架簇。该配置与 399 个母体基准集上的固定双路由基线均获得 790 个严格命中，两项实验的母体范围和搜索配置不同。<a href="scripts/REPRODUCTION.md">公开计数与核验范围</a></p>
+          <p class="note">全库完整配置未调用语言模型，1,023 次正式评估覆盖 361 个末态骨架簇。399 个母体上的固定双路由基线同样有 790 个严格命中，高置信候选为 421 个。两项实验的母体范围与搜索配置不同。<a href="scripts/REPRODUCTION.md">公开计数与核验范围</a></p>
         </figure>
       </div>
     </div>
@@ -530,6 +530,6 @@
     <p class="source-links"><a href="data/baseline_v3.js">曲线与选择记录</a><a href="SEARCH.md">各组配置与预算</a><a href="result.json">盲评汇总</a></p>
   </section>
 </main>
-<footer><div><span>CrystalScout · Offline Research Report</span><a href="#overview">回到结果</a></div></footer>
+<footer><div><span>CrystalScout · Offline Research Report</span><a href="README.md">项目说明</a><a href="#overview">回到结果</a></div></footer>
 </body>
 </html>

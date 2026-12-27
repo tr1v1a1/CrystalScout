@@ -106,6 +106,8 @@ def electronic_tier(row):
 def read_data(path, variable):
     """解析离线数据。"""
     source = path.read_text(encoding="utf-8")
+    # 补充测量文件在赋值前含三行注释。只跳过行首注释，仍拒绝其他可执行前缀。
+    source = re.sub(r"\A(?:// [^\n]*\n){3}", "", source)
     prefix = f"window.{variable} = "
     require(source.startswith(prefix) and source.endswith(";\n"), path.name)
     return json.loads(source[len(prefix) : -2])
@@ -333,6 +335,16 @@ def verify_benchmark(root):
     summary = read_json(evidence / "experiments/physics.json")
     report = read_data(root / "data/baseline_v3.js", "blindRun")
     cifs = read_data(root / "data/blind_cifs.js", "blindCifs")
+    view = read_data(root / "data/blind-data.js", "blindData")
+    filling = view["fields"].index("final_filling")
+    for item, values in zip(audit, view["records"], strict=True):
+        # 核对每个候选，避免状态错位后汇总数仍然相同。
+        status = item["final_filling"]["status"]
+        require(
+            values[0] == item["id"] and status in {"passed", "failed", "unknown"}
+            and values[filling] == status,
+            f"{item['id']}: final filling",
+        )
     rows = report["rows"]
     ids = [r["id"] for r in audit]
     require(

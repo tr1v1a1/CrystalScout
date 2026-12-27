@@ -1,6 +1,6 @@
 # CrystalScout 运行指南
 
-以下命令从仓库根目录执行。完整命令列表见 `bash generate.sh --help`。核验已发布的结构与计数只需运行 `bash generate.sh --verify`。
+参见[项目说明与复现范围](../README.md#复现范围)及[离线报告](../report.html)。以下命令从仓库根目录执行。完整命令列表见 `bash generate.sh --help`。核验已发布的结构与计数只需运行 `bash generate.sh --verify`。
 
 ## 选择任务
 
@@ -14,6 +14,24 @@
 | 固定面板 | `--search --r4-panel 1000` | 固定双路由使用预选母体。显式 `--live` 才允许模型复核高能尾部 |
 | 从种子生成 | `--run`、`--resume DIR` | 默认 400 个种子，可替换种子和参考库，默认用付费模型排序，也可选择本地排序。续跑也可用于试跑，不能用于全库搜索 |
 | 重新计分 | `--evaluate [FILE]` | 已有坐标，重新弛豫、算凸包及分类，无需开发包 |
+
+## 开发数据依赖
+
+`DEVELOPMENT_DIR` 指向开发数据目录，缺省为科学资源目录下的 `development/`。`--setup` 和 `--setup-resources` 均不提供这四个开发文件。公开新颖性参考库含 5,000 条记录，不能直接用作开发包。
+
+| 使用方式 | 所需的开发数据 | 其他条件 |
+|---|---|---|
+| `--verify`、打开报告、按公开计数核对三折与消融 | 无 | 全部可离线完成。两个研究审计脚本另需 Python 项目依赖 |
+| `--search --r4-panel 80`、`200` 或 `1000` | 无 | 使用仓库内 400 个母体中的 399 个可编辑母体。固定策略无需目标配方，只有 `--live` 启用在线复核 |
+| `--search --goal "..." --panel-pilot` | 无 | 同一内置面板。离线运行需要匹配当前目标、模式及代码版本的配方 |
+| `--search`、`--search --mp-blind`、未排序的全库 `--goal` | `development.json` | 每次重建几何索引，不需要先运行 `--prepare`。未开启 `--live` 的目标搜索仍需有效配方 |
+| `--prepare`、`--prepare --check`、`--prepare --ranked`、`--goal "..." --ranked` 和重新执行三折或消融 | `development.json`、`anonymous.json`、`phases.jsonl`、`proxy.json` | 见[文件用途与索引准备](../SEARCH.md#准备资源和索引)。历史排序另需与索引匹配的双晶胞排序缓存 |
+| `--search --goal "..." --inspect` | 无 | 只检查配方缓存。需要科学依赖和 Git 版本，所选计算后端仍可能联网 |
+| `--run`、`--resume`、`--smoke-test`、`--evaluate` | 无 | 生成、续跑和重评有各自的输入或运行目录要求。生成默认用在线模型，试跑与重评无需模型服务 |
+
+[全库几何入口](../runtime/src/memory/library.py)要求 `development.json` 是含 2,320 个条目的对象。每个键须等于记录的 `mbid`，`structure` 为有序晶体结构，编号须与 813 条留出记录互斥。预选面板只读取 [rep7_seeds.csv](../runtime/data/stage_a/rep7_seeds.csv) 的 `mbid` 与 `structure` 列。两种入口均会检查划分。仓库不含可直接复用的用户目标配方。
+
+实际搜索、生成或重评需要科学环境、模型权重和算力。先下载资源，选择本地后端并关闭在线模型调用，才能断网执行。使用默认 Colab 后端时，即使不调用语言模型，也会访问网络并可能消耗计算配额。
 
 ## 计算配置
 
@@ -43,7 +61,7 @@ DEVELOPMENT_DIR="$HOME/crystal-data/development" bash generate.sh --DEVICE setup
 | `--development-dir` | `DEVELOPMENT_DIR` | 开发包路径，默认科学资源目录下的 `development/` |
 | `--cache-dir` | `SEARCH_CACHE_DIR` | 索引、可选排序和配方目录，默认 `.search-cache/`，可沿用已有缓存 |
 
-`--DEVICE setup --test` 检查配置及显式指定的数据目录。Colab 只调 `colab usage` 查询账号与余额，不验证高内存配额或实例内的依赖。本地检查解释器、主要包和文件是否存在，显式 CUDA 另查可用性。要验权重和资源内容，运行 `--check-env`，在 Colab 后端这会开机。`--API setup --test` 会向模型服务发出真实请求。
+`--DEVICE setup --test` 检查配置及显式指定的数据目录。如果设置了 `DEVELOPMENT_DIR`，该检查会要求四个文件齐全。只有 `development.json` 时，默认全库搜索的数据要求已满足，但完整目录检查会报缺少文件。Colab 只调 `colab usage` 查询账号与余额，不验证高内存配额或实例内的依赖。本地检查解释器、主要包和文件是否存在，显式 CUDA 另查可用性。要验权重和资源内容，运行 `--check-env`，在 Colab 后端这会开机。`--API setup --test` 会向模型服务发出真实请求。
 
 ## Colab 运行与回收
 
@@ -83,6 +101,8 @@ bash generate.sh --DEVICE setup --backend colab --runtime cpu --fallback none --
 
 `bash generate.sh --setup` 创建或复用仓库内的 `.venv`，安装依赖，从三个无需密钥的公开源下载科学资源，并检查安装。资源包括公开 V5 评估代码 `matllmsearch_evaluator`、拓扑分类代码 `xbert_topology_screening`、上游参考库、MP 相图与模型权重。脚本按[资源清单](../runtime/resources/manifest.json)核对 21 个上游文件的完整性，跳过已匹配的文件。
 
+`requirements.txt` 固定 Python 包 `chgnet==0.4.2`。[弛豫模块](../runtime/src/physics/relaxation.py)加载该包自带的 CHGNet 0.3.0（MPtrj）预训练权重，包内路径为 `pretrained/0.3.0/chgnet_0.3.0_e29f68s314m37.pth.tar`。`--check-env` 依据资源清单核对权重文件。
+
 - **解释器选择**　`generate.sh` 依次选用显式指定的 `PYTHON_BIN`、仓库内可执行的 `.venv/bin/python` 和 `python3`。建议使用 Python 3.11 或 3.12。首次创建环境时，若未显式指定版本且系统解释器不匹配，安装脚本可用 `uv` 选择 3.12。
 - **PyTorch 安装**　Linux 新环境默认从 PyTorch 官方 CPU 源安装。需要 CUDA 12.8 时运行 `bash generate.sh --setup --cuda`。也可设置 `TORCH_INDEX_URL` 选择其他 PyTorch 轮子源，该变量优先于 `--cuda`。macOS 默认使用标准软件源。只安装依赖时运行 `bash scripts/setup_env.sh`，同样支持上述选项。
 - **安装排错**　无 `uv` 时需已有 Python 3.11 或更高版本及 `venv`。Linux 缺少 `venv` 时，可安装对应版本的 `python3-venv` 或使用 `uv`。若安装失败后留下 Python 3.13 的 `.venv`，先将其移至备份目录，再用推荐版本重跑安装。
@@ -91,7 +111,7 @@ bash generate.sh --DEVICE setup --backend colab --runtime cpu --fallback none --
 
 ## 全库搜索与开放目标
 
-无参数运行 `bash generate.sh` 只显示帮助。`bash generate.sh --verify` 离线核对千条 MP 盲评的 866 / 832 / 438 三项计数。默认全库搜索仅需另备 [`development.json`](../SEARCH.md)。显式使用历史排序时才需要准备完整开发包及索引。
+无参数运行 `bash generate.sh` 只显示帮助。`bash generate.sh --verify` 离线核对千条 MP 盲评的 866 / 832 / 438 三项计数。默认全库搜索仅需另备 [`development.json`](../SEARCH.md)。显式准备或检查历史索引、使用历史排序及重新执行研究实验需要完整开发包。
 
 ```sh
 export DEVELOPMENT_DIR="$HOME/crystal-data/development"
@@ -132,7 +152,7 @@ bash generate.sh --search --goal "$goal" --run-dir runs/goal-offline
 
 已安装项目 Python 依赖时，用 `python -B -m unittest discover -s scripts -p 'test_*.py'` 运行完整测试。测试使用本地样本，无需额外安装外部相图和权重。[三折与消融核验](../scripts/REPRODUCTION.md#只读核验随包结果)可直接读取公开数据。
 
-[补充测量](../data/blind-data.js)由保存的 V5 结果、逐结构诊断和弛豫末态生成。在具有 pymatgen 的科学环境中运行 `python3 -B scripts/export_report_views.py --output measurements.js` 可另存一份。省略 `--output` 将重写 `data/blind-data.js`。该命令按 6 Å 邻域内的周期镜像建立邻接图，统计连通性与每原子体积，不调用能量模型。连通性只描述这一截断半径下的图，不能直接判定化学键或周期维度。
+[补充测量](../data/blind-data.js)由保存的 V5 结果、逐结构诊断和弛豫末态生成。`final_filling` 直接取自[候选记录](../evidence/experiments/candidate_audit.json)的 `final_filling.status`，网页导出的 CSV 也包含此字段。在具有 pymatgen 的科学环境中运行 `python3 -B scripts/export_report_views.py --output measurements.js` 可另存一份。省略 `--output` 将重写 `data/blind-data.js`。该命令按 6 Å 邻域内的周期镜像建立邻接图，统计连通性与每原子体积，不调用能量模型。连通性只描述这一截断半径下的图，不能直接判定化学键或周期维度。
 
 若持有原始实验记录，可分别传入高能尾部连续会话复核、受控对照与宏观规划的运行目录，另选一个空目录保存导出结果。核对公开基线无需这些目录。
 

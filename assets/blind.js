@@ -16,11 +16,13 @@
     even_broad_balance_only: "偶电子 · 仅扩展价态配平",
     even_unbalanced: "偶电子 · 仍未配平",
   };
+  const filling = {passed: "通过", failed: "未通过", unknown: "未判定"};
   // 按导出序号关联末态测量，保留冻结数据的字段与顺序。
   const rows = window.blindRun.rows.map((source, i) => {
     if (source.id !== records[i][0] || !cifs[source.id]) throw new Error("Candidate order mismatch");
     const row = {...source};
     fields.forEach((key, j) => { row[key] = records[i][j]; });
+    if (!Object.hasOwn(filling, row.final_filling)) throw new Error("Missing final filling status");
     // 分解能以 meV/atom 记录，深稳阈值包含等号，且须先满足严格拓扑判据。
     row.deep = row.T && row.mp <= -25;
     row.denseShift = row.Jshift && row.dense;
@@ -152,26 +154,8 @@
     `<div style="--segment:${color}"><dt>${name}</dt><dd><b>${n}</b>（${ratio(n)}）</dd>
       <dd><small>严格命中 ${hits}</small></dd></div>`).join("");
 
-  // 对保存胞对应的原胞检查绝缘填充。倍数与空间群 220 特例同 physics/filling.py。
-  const multiples = new Map();
-  for (const [multiple, groups] of [
-    [4, [4, 7, 9, 11, 13, 14, 15, 17, 18, 20, 24, 26, 27, 28, 30, 31, 32, 34,
-      36, 37, 39, 40, 41, 43, 45, 46, 48, 49, 50, 51, 53, 55, 58, 59, 63,
-      64, 66, 67, 68, 70, 72, 74, 77, 80, 84, 85, 86, 88, 90, 93, 94, 98,
-      100, 101, 102, 103, 104, 105, 108, 109, 112, 113, 114, 116, 117, 118,
-      120, 122, 124, 125, 126, 127, 128, 129, 131, 132, 134, 136, 137, 140,
-      141, 158, 159, 161, 163, 165, 167, 173, 176, 182, 184, 185, 186, 188,
-      190, 192, 193, 194, 199, 201, 203, 208, 210, 214, 218, 219, 220, 222,
-      223, 224, 226, 227]],
-    [8, [19, 29, 33, 52, 54, 56, 57, 60, 61, 62, 73, 76, 78, 91, 92, 95, 96,
-      106, 110, 130, 133, 135, 138, 142, 198, 205, 206, 212, 213, 228, 230]],
-    [6, [144, 145, 151, 152, 153, 154, 171, 172, 180, 181]],
-    [12, [169, 170, 178, 179]],
-  ]) {
-    for (const group of groups) multiples.set(group, multiple);
-  }
-  const fill = count(r => r.T && r.label === "TI_or_TCI" && r.primitive_Z > 0
-    && r.primitive_Z % (multiples.get(r.sg) ?? 2) === 0 && !(r.sg === 220 && r.primitive_Z === 4));
+  // 以两种容差下的终态诊断为准，未判定的候选不计入填充相容数。
+  const fill = count(r => r.T && r.label === "TI_or_TCI" && r.final_filling === "passed");
   const cached = sum(posts, "cached"), input = sum(posts, "input");
   const under100 = count(r => r.mp < 100);
   const stats = {
@@ -585,7 +569,7 @@
     $("facts").innerHTML = facts.map(v => `<span>${v}</span>`).join("")
       + flags.filter(([ok]) => ok).map(([, v]) => `<span data-flag>${v}</span>`).join("");
     const change = r.swap ? `连续会话选择的替代结构 · 备选组 ${r.swap}` : "未替换原候选";
-    $("trace").innerHTML = `<p><b>来源与电子填充</b>母体 ${r.root} · ${mode(r)} · ${change}。原胞电子数 ${r.primitive_Z}，${diagnostics[r.electronic_tier]}。</p>
+    $("trace").innerHTML = `<p><b>来源与电子填充</b>母体 ${r.root} · ${mode(r)} · ${change}。原胞电子数 ${r.primitive_Z}，${diagnostics[r.electronic_tier]}。双容差填充诊断${filling[r.final_filling]}。</p>
       <p><b>结构与相竞争</b>${r.sites} 个位点 · 每原子体积 ${r.volume_per_atom.toFixed(3)} Å<sup>3</sup> · 6 Å 近邻图${r.connected ? "连通" : "不连通"}。
       联合凸包距离 <i>d</i>(0) = ${r.hull.toFixed(3)} meV/atom，上移 +${window.blindRun.offset.toFixed(2)} meV/atom 后 <i>d</i>(Δ) = ${r.shifted.toFixed(3)} meV/atom。</p>`;
     $("download").onclick = () => download(r.id + ".cif", cifs[r.id], "chemical/x-cif");

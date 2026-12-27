@@ -231,6 +231,8 @@ class BlindReport(unittest.TestCase):
         readme = (ROOT / "README.md").read_text(encoding="utf-8")
         self.assertIn("[本地离线报告](report.html)", readme)
         self.assertNotIn("github.io", readme)
+        self.assertIn("、".join(LABELS) + "四个页面", readme)
+        self.assertNotRegex(readme, r"局限与展望|#(?:summary|nextstage)\b")
         html = PAGE.read_text(encoding="utf-8")
         self.assertNotRegex(html, r'#(?:summary|nextstage)\b|id="(?:summary|nextstage)"')
         self.assertIn('<p class="hero-sub">对称性约束与物理代理模型驱动的拓扑晶体搜索</p>', html)
@@ -321,6 +323,8 @@ class BlindReport(unittest.TestCase):
         self.assertEqual(intro.count("<strong>"), 3)
         self.assertNotRegex(intro, r"<code\b|预选面板|高能尾部连续会话复核|派工|席位|封存后方接入")
         protocol = html.split('<aside class="evaluation-protocol"', 1)[1].split("</aside>", 1)[0]
+        self.assertIn("chgnet 0.4.2 软件包", protocol)
+        self.assertIn("CHGNet 0.3.0（MPtrj）预训练权重", protocol)
         self.assertIn('aria-labelledby="protocol-title"', protocol)
         self.assertIn('id="protocol-title"', protocol)
         self.assertNotIn("<h2", protocol)
@@ -354,6 +358,12 @@ class BlindReport(unittest.TestCase):
         source = (ROOT / "data/blind-data.js").read_text(encoding="utf-8")
         info = json.loads(source.split("window.blindData = ", 1)[1].removesuffix(";\n"))
         self.assertEqual(info, measurements(ROOT))
+        audit = json.loads((ROOT / "evidence/experiments/candidate_audit.json").read_text(encoding="utf-8"))
+        index = info["fields"].index("final_filling")
+        self.assertEqual(
+            [(values[0], values[index]) for values in info["records"]],
+            [(item["id"], item["final_filling"]["status"]) for item in audit],
+        )
         data = load("baseline_v3.js", "blindRun")
         rows = data["rows"]
         self.assertEqual([r[0] for r in info["records"]], [r["id"] for r in rows])
@@ -704,6 +714,8 @@ class BlindReport(unittest.TestCase):
         self.assertIn("高置信 I", page.inner_text("#facts"))
         self.assertIn("惯用胞非平庸概率", page.inner_text("#facts"))
         self.assertIn("root_0389", page.inner_text("#trace"))
+        self.assertIn("双容差填充诊断通过", page.inner_text("#trace"))
+        self.assertEqual(page.locator('[data-stat="fill"]').all_text_contents(), ["417", "417"])
         page.click("#results tr:first-child td:nth-child(2)")
         self.assertIn("D000001", page.inner_text("#identity"))
         self.assertEqual(page.inner_text("#results .selected td:last-child"), "T · 严格")
@@ -737,7 +749,10 @@ class BlindReport(unittest.TestCase):
             exported = list(csv.DictReader(stream))
         rows = load("baseline_v3.js", "blindRun")["rows"]
         self.assertEqual(len(exported), 1000)
-        for row, actual in zip(rows, exported, strict=True):
+        audit = json.loads((ROOT / "evidence/experiments/candidate_audit.json").read_text(encoding="utf-8"))
+        for row, actual, item in zip(rows, exported, audit, strict=True):
+            self.assertEqual(actual["id"], item["id"])
+            self.assertEqual(actual["final_filling"], item["final_filling"]["status"])
             self.assertEqual((actual["id"], actual["formula"]), (row["id"], row["formula"]))
             for name, key in (("mp_meV_atom", "mp"), ("force_eV_A", "force"), ("moment_muB", "moment")):
                 self.assertEqual(float(actual[name]), row[key])

@@ -58,7 +58,7 @@ def measurements(root):
         cells = json.load(stream)
     fields = [
         "id", "electronic_tier", "primitive_Z", "filtered_fmax",
-        "volume_per_atom", "connected", "sites", "mp_compound_compositions",
+        "volume_per_atom", "connected", "sites", "mp_compound_compositions", "final_filling",
     ]
     if len(candidates) != results["total_structures"]:
         raise ValueError("Candidate count differs from the frozen evaluation")
@@ -66,9 +66,13 @@ def measurements(root):
     for item, row, cell in zip(audit, candidates, cells, strict=True):
         if any(item[key] != row[key] for key in ("id", "formula", "electronic_tier")):
             raise ValueError("Inconsistent candidate order or electronic tier")
+        # 终态诊断合并两种对称性容差，单个空间群和原胞电子数不足以重建该结论。
+        status = item["final_filling"]["status"]
+        if status not in {"passed", "failed", "unknown"}:
+            raise ValueError(f"Invalid final filling status for {item['id']}")
         records.append([
             item["id"], item["electronic_tier"], item["primitive_Z"], item["filtered_fmax"],
-            *geometry(cell), len(cell["sites"]), item["mp_compound_compositions"],
+            *geometry(cell), len(cell["sites"]), item["mp_compound_compositions"], status,
         ])
     keys = [
         "structural_validity", "composition_validity", "structural_diversity",

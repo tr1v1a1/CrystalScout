@@ -108,6 +108,45 @@ class BlindData(unittest.TestCase):
             (self.data["dense"], self.data["noPair"]),
         )
 
+    def test_final_filling(self):
+        """Check both tolerance records and the reported status for each candidate."""
+        audit = verify.read_json(DATA.parent / "evidence/experiments/candidate_audit.json")
+        view = verify.read_data(DATA / "blind-data.js", "blindData")
+        index = view["fields"].index("final_filling")
+        passed = strict_ti = disagreements = 0
+        for item, row, values in zip(audit, self.rows, view["records"], strict=True):
+            info = item["final_filling"]
+            flags = [info["symprec_A"][tol]["passed"] for tol in ("0.10", "0.01")]
+            self.assertNotIn(None, flags)
+            self.assertEqual(info["status"], "passed" if all(flags) else "failed", item["id"])
+            self.assertEqual((values[0], values[index]), (item["id"], info["status"]))
+            self.assertEqual(row["id"], item["id"])
+            disagreements += flags[0] != flags[1]
+            passed += values[index] == "passed"
+            if row["T"] and row["label"] == "TI_or_TCI":
+                self.assertEqual(values[index], "passed", item["id"])
+                strict_ti += 1
+        self.assertEqual((len(audit), passed, strict_ti, disagreements), (1000, 776, 417, 3))
+
+    def test_rejects_swapped_filling(self):
+        """Reject an exchange of two diagnoses that preserves the total count."""
+        read = verify.read_data
+
+        def altered(path, variable):
+            """仅交换展示层的两个诊断值，保留编号和原始记录。"""
+            data = read(path, variable)
+            if variable == "blindData":
+                index = data["fields"].index("final_filling")
+                first, third = data["records"][0], data["records"][2]
+                self.assertNotEqual(first[index], third[index])
+                first[index], third[index] = third[index], first[index]
+            return data
+
+        with patch.object(verify, "read_data", altered), self.assertRaisesRegex(
+            ValueError, "D000001: final filling"
+        ):
+            verify.verify_benchmark(DATA.parent)
+
     def test_published_delivery(self):
         """Check published delivery."""
         verify.verify_benchmark(DATA.parent)

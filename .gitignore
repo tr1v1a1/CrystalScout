@@ -1,4 +1,8 @@
 /.venv/
+.env
+.env.*
+!.env.example
+.ruff_cache/
 /.api.env
 /.device.env
 /.search-cache/
