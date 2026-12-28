@@ -227,6 +227,7 @@ class BlindReport(unittest.TestCase):
         readme = (ROOT / "README.md").read_text(encoding="utf-8")
         check_readme(readme)
         self.assertNotRegex(readme, INTERNAL_TERMS)
+        self.assertNotIn("\u3000", readme)
         for term in ("$", "美元", "USD", "费用", "计费", "R4", "三视角", "预选面板", "派工", "封存"):
             with self.subTest(term=term), self.assertRaises(ValueError):
                 check_readme(term)
@@ -235,7 +236,7 @@ class BlindReport(unittest.TestCase):
             "Documentation & Structure", "References", "License",
         ])
         self.assertIn('src="assets/architecture.svg"', readme)
-        self.assertIn('srcset="assets/architecture-mobile.svg"', readme)
+        self.assertIn('<source media="(max-width: 1023px)" srcset="assets/architecture-mobile.svg">', readme)
         self.assertIn("[CrystalEditor](https://github.com/tr1v1a1/CrystalEditor)", readme)
         self.assertIn("README.md#results", (ROOT / "SEARCH.md").read_text(encoding="utf-8"))
         results = readme.split("## Results\n", 1)[1].split("\n## ", 1)[0]
@@ -243,19 +244,30 @@ class BlindReport(unittest.TestCase):
             self.assertIn(term, results)
         table = [line for line in results.splitlines() if line.startswith("|")]
         self.assertEqual(table, [line for line in readme.splitlines() if line.startswith("|")])
-        self.assertEqual(table[0], "| 策略 | 普通 S.U.N. | 严格拓扑 S.U.N. | 高置信候选 | 联合凸包 J⁺ |")
+        self.assertEqual(table[0], "| 策略 | 普通 S.U.N. | 严格拓扑 S.U.N.（产率） | 高置信候选 | 联合凸包 J⁺ |")
         names = ("几何随机", "热力学排序", "全代理局部编辑", "宏观规划", "固定双路由基线", "连续会话选择策略")
-        # 前三项按结构计数，最后一项按能量上移后的联合凸包化学式计数。
         arms = load("baseline_v3.js", "blindRun")["arms"]
+        best = max(arm["T"] for arm in arms)
+        self.assertEqual(arms[-1]["T"], best)
         for line, name, arm in zip(table[2:], names, arms, strict=True):
-            cells = [cell.strip() for cell in line.replace("**", "").strip("|").split("|")]
+            # 产率以有效导出数 N 为分母，不能用正式评估次数 F。J⁺ 按约化化学式计数。
             self.assertEqual(arm["N"], 1000)
-            self.assertEqual(cells, [name, *(str(arm[k]) for k in ("S", "T", "I", "Jshift"))])
+            rate = f"{arm['T']}/{arm['N']:,} ({arm['T'] / arm['N']:.1%})"
+            expected = [name, str(arm["S"]), rate, str(arm["I"]), str(arm["Jshift"])]
+            if arm["T"] == best:
+                expected = [f"**{cell}**" for cell in expected]
+            self.assertEqual([cell.strip() for cell in line.strip("|").split("|")], expected)
 
     def test_documentation_links(self):
         """Resolve inline links and heading fragments in the public Markdown guides."""
         docs = (ROOT / "README.md", ROOT / "SEARCH.md", ROOT / "scripts/REPRODUCTION.md", *(ROOT / "docs").glob("*.md"))
         sources = {p: re.sub(r"^```.*?^```", "", p.read_text(encoding="utf-8"), flags=re.M | re.S) for p in docs}
+        navigation = sources[ROOT / "README.md"].split("## Documentation & Structure\n", 1)[1].split("\n## ", 1)[0]
+        self.assertEqual(re.findall(r"\]\(([^)]+)\)", navigation), [
+            "docs/methods.md#终检与电子诊断", "docs/methods.md#联合凸包与能量敏感性",
+            "docs/methods.md#千条盲评的计数与归因", "SEARCH.md#已记录的实验结果",
+            "docs/usage.md#复现范围", "scripts/REPRODUCTION.md",
+        ])
         anchors = {
             path: {re.sub(r"[^\w -]", "", title.lower()).replace(" ", "-")
                    for title in re.findall(r"^#{1,6} (.+)$", text, re.M)}

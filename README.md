@@ -2,7 +2,7 @@
 
 **Data-Driven Topological Crystal Discovery through Symmetry-Constrained Search and Agent Decisions**
 
-CrystalScout 由智能体规划搜索并选择候选。姐妹项目 [CrystalEditor](https://github.com/tr1v1a1/CrystalEditor) 让语言模型直接编写和修订晶体编辑程序。
+CrystalScout 用对称性约束下的算子生成候选结构，并由智能体规划搜索与选择候选，姐妹项目 [CrystalEditor](https://github.com/tr1v1a1/CrystalEditor) 则让大语言模型直接编写编辑程序。
 
 ## Introduction
 
@@ -16,7 +16,7 @@ CrystalScout 由智能体规划搜索并选择候选。姐妹项目 [CrystalEdit
 
 <p align="center">
   <picture>
-    <source media="(max-width: 680px)" srcset="assets/architecture-mobile.svg">
+    <source media="(max-width: 1023px)" srcset="assets/architecture-mobile.svg">
     <img src="assets/architecture.svg" width="960" alt="从对称性编辑、代理预筛与智能体选择到结构弛豫和盲评">
   </picture>
 </p>
@@ -25,23 +25,23 @@ CrystalScout 由智能体规划搜索并选择候选。姐妹项目 [CrystalEdit
 
 ## Results
 
-六组共用 399 个母体，各导出 1,000 个有效结构。
-[S.U.N.](docs/methods.md#终检与电子诊断) 指稳定性、唯一性和新颖性。[J⁺](docs/methods.md#联合凸包与能量敏感性) 按约化化学式计数，其余列按结构计数。
+六组策略共用 399 个母体，每组各导出 1,000 个有效结构。
 
-| 策略 | 普通 S.U.N. | 严格拓扑 S.U.N. | 高置信候选 | 联合凸包 J⁺ |
+严格命中须满足稳定性、唯一性和新颖性（S.U.N.），且保存胞的拓扑预测为非平庸；联合凸包 J⁺ 按约化化学式计数。
+
+| 策略 | 普通 S.U.N. | 严格拓扑 S.U.N.（产率） | 高置信候选 | 联合凸包 J⁺ |
 |---|---:|---:|---:|---:|
-| 几何随机 | 381 | 231 | 90 | 98 |
-| 热力学排序 | 918 | 551 | 344 | 370 |
-| 全代理局部编辑 | 791 | 754 | 438 | 424 |
-| 宏观规划 | 797 | 760 | 414 | 407 |
-| 固定双路由基线 | 821 | 790 | 421 | 406 |
-| 连续会话选择策略 | 866 | **832** | 438 | 414 |
+| 几何随机 | 381 | 231/1,000 (23.1%) | 90 | 98 |
+| 热力学排序 | 918 | 551/1,000 (55.1%) | 344 | 370 |
+| 全代理局部编辑 | 791 | 754/1,000 (75.4%) | 438 | 424 |
+| 宏观规划 | 797 | 760/1,000 (76.0%) | 414 | 407 |
+| 固定双路由基线 | 821 | 790/1,000 (79.0%) | 421 | 406 |
+| **连续会话选择策略** | **866** | **832/1,000 (83.2%)** | **438** | **414** |
 
-- **连续会话选择**　1,018 次正式评估，导出率 98.23%。严格命中 **832/1,000（83.2%）**，含 417 个填充相容的 TI/TCI 和 415 个 TSM。
-  832 个均满足低磁矩条件，470 个达到深稳标准。438 个高置信候选中，187 个在原胞与惯用胞下均判为 TI/TCI。
-- **[决策归因](docs/methods.md#千条盲评的计数与归因)**　在 161 组相同备选中，固定双路由原选择、最低静态能规则和 LLM 的严格命中数为 **62 / 106 / 106**。完整运行增加的 42 个命中不能单独归因于 LLM。
-- **[消融与泛化](SEARCH.md#已记录的实验结果)**　全库（1,879 个母体）关闭拓扑预筛后，严格命中从 790 降至 454。历史三折母体隔离的严格命中率为 **65.84% ± 1.47%**。
-- **代理评估**　`chgnet==0.4.2` 加载 CHGNet 0.3.0 权重，配合固定 MP 相图与 XBERT 三分类，名单冻结后用 5,000 条参考记录核验新颖性。
+- **连续会话选择**共执行 1,018 次正式评估（导出率 98.23%）。832 个严格命中包括 417 个 TI/TCI（全部填充相容）和 415 个 TSM；832 个均满足低磁矩条件，470 个达到深稳标准；438 个高置信候选中，187 个在原胞与惯用胞下均判为 TI/TCI。
+- **决策归因**方面，在 161 组相同备选中，固定双路由原选择、最低静态能规则和 LLM 的严格命中数分别为 **62 / 106 / 106**，完整运行多出的 42 个命中不能单独归因于 LLM。
+- **消融与泛化**方面，全库（1,879 个母体）关闭拓扑预筛后严格命中由 790 降至 454；历史三折母体隔离的严格命中率为 **65.84% ± 1.47%**。
+- **代理评估**采用 `chgnet==0.4.2` 加载 CHGNet 0.3.0 权重，依据固定的 Materials Project（MP）相图判断稳定性，由 XBERT 完成拓扑三分类，名单冻结后使用 5,000 条参考记录核验新颖性。
 
 ## Interactive Report
 
@@ -51,39 +51,41 @@ CrystalScout 由智能体规划搜索并选择候选。姐妹项目 [CrystalEdit
 
 ## Quick Start
 
-在仓库根目录离线核验（Python 3.11+）。
+在仓库根目录执行，前两步无需模型。
 
 ```bash
-bash generate.sh --verify
-xdg-open report.html  # Linux 桌面
+bash generate.sh --verify                                      # 离线核验公开结果
+xdg-open report.html                                           # Linux 桌面打开报告
+bash generate.sh --setup                                       # 安装搜索依赖与本地物理模型
+COMPUTE_BACKEND=local bash generate.sh --search --r4-panel 80  # 用自带 399 个母体本地试跑，导出 80 个结构
 ```
 
-如需重新搜索，可用自带的 399 个母体在本地计算，目标为导出 80 个结构。
-
-```bash
-bash generate.sh --setup  # 安装依赖并下载权重
-COMPUTE_BACKEND=local bash generate.sh --search --r4-panel 80
-# 全库搜索需另备开发包，在线选择需加 --live
-```
-
-详见[运行指南](docs/usage.md)与[搜索配置](SEARCH.md)。
+环境要求、全库搜索开发包与在线模式（`--live`）见[运行指南](docs/usage.md)与[搜索配置](SEARCH.md)。
 
 ## Documentation & Structure
 
-- [编辑规则与筛选条件](docs/methods.md)
-- [复现范围](docs/usage.md#复现范围) · [三折验证与消融实验](scripts/REPRODUCTION.md)
-- [智能体与物理计算](runtime/src/)
-- [输入结构](input.json) · [评估汇总](result.json) · [候选明细](candidates_summary.csv)
-- [弛豫、相图与拓扑评估记录](evidence/)
-- [报告数据](data/) · [导出与验证脚本](scripts/)
+- [指标定义与筛选条件](docs/methods.md#终检与电子诊断) · [联合凸包与能量敏感性](docs/methods.md#联合凸包与能量敏感性) · [决策归因](docs/methods.md#千条盲评的计数与归因)
+- [搜索配置与消融](SEARCH.md#已记录的实验结果) · [复现范围](docs/usage.md#复现范围) · [三折验证与复现边界](scripts/REPRODUCTION.md)
+
+```text
+CrystalScout/
+├── runtime/        智能体调度、对称性编辑与物理评估
+├── data/           基准对比曲线与导出晶胞
+├── evidence/       弛豫、相图与拓扑评估记录
+├── scripts/        报告导出、结果核验与测试
+├── docs/           方法说明与运行指南
+└── assets/         架构图、样式与本地依赖
+```
 
 ## References
 
-- [CrystalFormer](https://arxiv.org/abs/2403.15734) · [MatLLMSearch](https://arxiv.org/abs/2502.20933)（[代码](https://github.com/JingruG/MatLLMSearch)）
-- [CHGNet](https://pypi.org/project/chgnet/0.4.2/) · [Materials Project 相图](https://figshare.com/ndownloader/files/48241624) · [DC-XB / XBERT](https://github.com/haosheng-21/DC-XB-model)
-- [评估资源](https://www.kaggle.com/datasets/quantllm/mindnone-matgen/versions/5) · [新颖性参考库](https://drive.google.com/file/d/14e5p3EoKzOHqw7hKy8oDsaGPK6gwhnLV/view?usp=sharing)
+- **晶体生成与搜索** · [CrystalFormer](https://arxiv.org/abs/2403.15734) · [MatLLMSearch](https://arxiv.org/abs/2502.20933) · [MatLLMSearch 源码](https://github.com/JingruG/MatLLMSearch)
+- **机器学习势与相图** · [CHGNet Python 包 0.4.2](https://pypi.org/project/chgnet/0.4.2/) · [Materials Project 固定相图](https://figshare.com/ndownloader/files/48241624)
+- **拓扑分类与评估** · [Kaggle 评估资源](https://www.kaggle.com/datasets/quantllm/mindnone-matgen/versions/5) · [DC-XB / XBERT](https://github.com/haosheng-21/DC-XB-model)
+- **新颖性核验** · [5,000 条参考结构](https://drive.google.com/file/d/14e5p3EoKzOHqw7hKy8oDsaGPK6gwhnLV/view?usp=sharing)
 
 ## License
 
-源码采用 [MIT License](LICENSE)。第三方许可见 [KaTeX](assets/vendor/katex/LICENSE)、[Lora](assets/vendor/fonts/OFL-Lora.txt) 和 [Poppins](assets/vendor/fonts/OFL-Poppins.txt)。
-[外部数据、权重与代码](runtime/resources/manifest.json)遵循各自的许可条款。
+源码与脚本采用 [MIT License](LICENSE)。外部数据与模型的授权信息见[资源清单](runtime/resources/manifest.json)。
+
+随附许可包括 [KaTeX](assets/vendor/katex/LICENSE)、[Lora](assets/vendor/fonts/OFL-Lora.txt) 和 [Poppins](assets/vendor/fonts/OFL-Poppins.txt)。
